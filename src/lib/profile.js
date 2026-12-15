@@ -1,4 +1,4 @@
-﻿export function makeUsername(seed = '') {
+export function makeUsername(seed = '') {
   const base = String(seed || 'user')
     .toLowerCase()
     .replace(/@.*/, '')

@@ -690,3 +690,53 @@ button {
   .chat-compose{ flex-direction:column; align-items:stretch; }
   .chat-input{ width:100%; }
 }
+
+/* intro reveal */
+.brand-block, .profile-block, [data-intro-rest] { will-change: transform, opacity; }
+
+/* owner edit button */
+.owner-edit-btn{
+  position: fixed; top: 18px; right: 18px; z-index: 45;
+  min-height: 42px; padding: 0 14px; border-radius: 999px;
+  border: 1px solid rgba(255,90,120,0.28);
+  background: rgba(12,6,8,0.78); color:#f4eaec;
+  font-size: 10px; letter-spacing: .12em; text-transform: uppercase;
+  backdrop-filter: blur(8px);
+}
+.owner-edit-btn:hover,.owner-edit-btn:focus-visible{ border-color: rgba(255,79,163,0.5); color:#ffb0c5; }
+
+/* auth */
+.auth-panel-rich{ max-width: 560px; }
+.auth-providers{ display:flex; flex-direction:column; gap:10px; width:100%; }
+.auth-provider-btn{
+  width:100%; min-height:48px; padding: 0 16px; border-radius: 12px;
+  border:1px solid rgba(255,90,120,0.2); background: rgba(255,255,255,0.03);
+  color:#f2eaec; display:inline-flex; align-items:center; gap:12px; justify-content:flex-start;
+  font-size:13px; transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease;
+}
+.auth-provider-btn:hover,.auth-provider-btn:focus-visible{ border-color: rgba(255,79,163,0.4); background: rgba(255,42,77,0.08); transform: translateY(-1px); }
+.auth-provider-btn:disabled{ opacity:.6; cursor:default; transform:none; }
+.provider-icon{ flex-shrink:0; }
+.auth-divider{ width:100%; display:flex; align-items:center; gap:12px; color:#bdaeb2; font-size:11px; letter-spacing:.08em; text-transform:uppercase; }
+.auth-divider::before,.auth-divider::after{ content:""; height:1px; background: rgba(255,90,120,0.16); flex:1; }
+.auth-email-form{ width:100%; display:flex; flex-direction:column; gap:12px; }
+.auth-submit{ width:100%; justify-content:center; gap:10px; }
+.auth-switch{ background:transparent; border:0; color:#d7b7c0; font-size:12px; text-decoration:underline; text-underline-offset:3px; padding:4px 0; }
+.auth-switch:hover,.auth-switch:focus-visible{ color:#ffd0dc; }
+.auth-msg{ color:#f0dbe1; }
+
+/* legal */
+.legal-modal-panel{ width:min(920px, calc(100vw - 28px)); }
+.legal-body{ display:flex; flex-direction:column; gap:18px; }
+.legal-block{ display:flex; flex-direction:column; gap:8px; }
+.legal-heading{ font-size:14px; line-height:1.5; color:#f5edef; font-family:var(--display); letter-spacing:.02em; }
+
+/* owner editor */
+.owner-editor-panel{ width:min(980px, calc(100vw - 28px)); }
+.owner-editor-body{ display:flex; flex-direction:column; gap:14px; max-height:min(78vh, 860px); overflow-y:auto; }
+.owner-editor-body textarea{ width:100%; min-height: 180px; resize: vertical; border-radius:10px; border:1px solid rgba(255,90,120,0.2); background: rgba(0,0,0,0.25); color:#f2eaec; padding:10px 12px; font: inherit; line-height:1.7; }
+.owner-editor-body input{ width:100%; min-height:42px; border-radius:10px; border:1px solid rgba(255,90,120,0.2); background: rgba(0,0,0,0.25); color:#f2eaec; padding:0 12px; font: inherit; }
+
+@media (max-width: 700px){
+  .owner-edit-btn{ top:12px; right:12px; min-height:38px; padding:0 12px; }
+}

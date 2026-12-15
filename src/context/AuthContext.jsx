@@ -1,4 +1,4 @@
-﻿import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { supabase, supabaseConfigured } from '../lib/supabase.js';
 import { profileFromUser } from '../lib/profile.js';
 
@@ -9,6 +9,7 @@ export function AuthProvider({ children }) {
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(supabaseConfigured);
   const [error, setError] = useState('');
+  const [isOwner, setIsOwner] = useState(false);
 
   async function ensureProfile(user) {
     if (!supabase || !user) return null;
@@ -29,6 +30,24 @@ export function AuthProvider({ children }) {
     return data;
   }
 
+  async function loadOwner(user) {
+    if (!supabase || !user) { setIsOwner(false); return false; }
+    try {
+      const { data, error: err } = await supabase
+        .from('site_owners')
+        .select('user_id')
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (err) { setIsOwner(false); return false; }
+      const ok = !!data;
+      setIsOwner(ok);
+      return ok;
+    } catch {
+      setIsOwner(false);
+      return false;
+    }
+  }
+
   useEffect(() => {
     if (!supabaseConfigured || !supabase) { setLoading(false); return; }
     let alive = true;
@@ -37,7 +56,10 @@ export function AuthProvider({ children }) {
         const { data } = await supabase.auth.getSession();
         if (!alive) return;
         setSession(data.session || null);
-        if (data.session?.user) await ensureProfile(data.session.user);
+        if (data.session?.user) {
+          await ensureProfile(data.session.user);
+          await loadOwner(data.session.user);
+        }
       } catch (e) {
         if (!alive) return;
         setError(e.message || 'Auth error');
@@ -49,22 +71,48 @@ export function AuthProvider({ children }) {
       setSession(sess || null);
       if (sess?.user) {
         try { await ensureProfile(sess.user); } catch (e) { setError(e.message || 'Profile error'); }
+        await loadOwner(sess.user);
       } else {
         setProfile(null);
+        setIsOwner(false);
       }
       setLoading(false);
     });
     return () => { alive = false; sub?.subscription?.unsubscribe?.(); };
   }, []);
 
-  const signInGoogle = async () => {
+  const signInWithProvider = async (provider) => {
     setError('');
-    if (!supabase) { setError('Supabase не подключён.'); return; }
+    if (!supabase) { setError('Supabase не подключён.'); return { error: { message: 'Supabase не подключён.' } }; }
     const { error: err } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
+      provider,
       options: { redirectTo: window.location.origin },
     });
     if (err) setError(err.message);
+    return { error: err || null };
+  };
+
+  const signInGoogle = () => signInWithProvider('google');
+  const signInGithub = () => signInWithProvider('github');
+
+  const signInWithEmail = async (email, password) => {
+    setError('');
+    if (!supabase) { const msg = 'Supabase не подключён.'; setError(msg); return { error: { message: msg } }; }
+    const { data, error: err } = await supabase.auth.signInWithPassword({ email, password });
+    if (err) setError(err.message);
+    return { data, error: err || null };
+  };
+
+  const signUpWithEmail = async (email, password) => {
+    setError('');
+    if (!supabase) { const msg = 'Supabase не подключён.'; setError(msg); return { error: { message: msg } }; }
+    const { data, error: err } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { emailRedirectTo: window.location.origin },
+    });
+    if (err) setError(err.message);
+    return { data, error: err || null };
   };
 
   const signOut = async () => {
@@ -73,6 +121,7 @@ export function AuthProvider({ children }) {
     await supabase.auth.signOut();
     setProfile(null);
     setSession(null);
+    setIsOwner(false);
   };
 
   const refreshProfile = async () => {
@@ -90,12 +139,17 @@ export function AuthProvider({ children }) {
     profile,
     loading,
     error,
+    isOwner,
     setError,
     signInGoogle,
+    signInGithub,
+    signInWithProvider,
+    signInWithEmail,
+    signUpWithEmail,
     signOut,
     refreshProfile,
     setProfile,
-  }), [session, profile, loading, error]);
+  }), [session, profile, loading, error, isOwner]);
 
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;
 }

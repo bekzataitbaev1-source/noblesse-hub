@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 const KEY = 'noblesse_cookie_consent_v1';
 
@@ -18,7 +18,7 @@ export function CookieBanner({ onOpenPrivacy }) {
   return (
     <div className="cookie-banner" role="dialog" aria-label="Cookie">
       <p className="cookie-text">
-        Сайт использует cookie и локальное хранилище для работы настроек.{' '}
+        Сайт использует cookie и локальное хранилище для работы настроек и сессии.{' '}
         <button type="button" className="cookie-link" onClick={onOpenPrivacy}>Политика конфиденциальности</button>
       </p>
       <button type="button" className="ig-btn primary cookie-accept" onClick={accept}>Принять</button>

@@ -1,5 +1,5 @@
 export const STORAGE_KEY = 'noblesse_profile_v1';
-export const OWNER_PIN = '1707'; // client-side gate for static site (change here)
+export const OWNER_PIN = '1707';
 
 export const defaultProfile = {
   handle: '7bakii',

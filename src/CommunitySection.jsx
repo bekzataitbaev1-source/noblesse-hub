@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { supabase } from './lib/supabase.js';
 import { fmtTime, safeFileName } from './lib/profile.js';
 import { useAuth } from './context/AuthContext.jsx';
@@ -19,27 +19,60 @@ function Media({ url, type }) {
   return <a className="msg-media-link" href={url} target="_blank" rel="noreferrer noopener">Файл</a>;
 }
 
-export function CommunitySection({ section, dmTargetId, setDmTargetId, onOpenDM }) {
-  const { supabaseConfigured, user, profile, loading, error, setError, signInGoogle, signOut, refreshProfile, setProfile } = useAuth();
-  const [tab, setTab] = useState(section === 'profile' ? 'profile' : 'forum'); // forum | dm | profile
+function GoogleIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" className="provider-icon">
+      <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.2-.9 2.2-2 2.9l3.2 2.5c1.9-1.8 3-4.4 3-7.5 0-.7-.1-1.4-.2-2H12z"/>
+      <path fill="#34A853" d="M12 22c2.7 0 5-0.9 6.6-2.5l-3.2-2.5c-.9.6-2 .9-3.4.9-2.6 0-4.8-1.8-5.6-4.2H3.1v2.6C4.8 19.6 8.1 22 12 22z"/>
+      <path fill="#FBBC05" d="M6.4 13.7c-.2-.6-.3-1.2-.3-1.7s.1-1.2.3-1.7V7.7H3.1C2.4 9 2 10.5 2 12s.4 3 1.1 4.3l3.3-2.6z"/>
+      <path fill="#4285F4" d="M12 6.1c1.5 0 2.8.5 3.8 1.5l2.9-2.9C17 3 14.7 2 12 2 8.1 2 4.8 4.4 3.1 7.7l3.3 2.6c.8-2.4 3-4.2 5.6-4.2z"/>
+    </svg>
+  );
+}
+function GitHubIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" className="provider-icon" fill="currentColor">
+      <path d="M12 2C6.5 2 2 6.6 2 12.2c0 4.5 2.9 8.4 6.9 9.8.5.1.7-.2.7-.5v-1.8c-2.8.6-3.4-1.2-3.4-1.2-.5-1.1-1.1-1.5-1.1-1.5-.9-.7.1-.7.1-.7 1 .1 1.6 1.1 1.6 1.1.9 1.6 2.4 1.1 3 .8.1-.7.4-1.1.7-1.4-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.5-1.3.1-2.8 0 0 .9-.3 2.8 1 .8-.2 1.7-.4 2.6-.4s1.8.1 2.6.4c2-1.3 2.8-1 2.8-1 .6 1.5.2 2.5.1 2.8.7.7 1 1.6 1 2.7 0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.9v2.8c0 .3.2.6.7.5 4-1.4 6.9-5.2 6.9-9.8C22 6.6 17.5 2 12 2z"/>
+    </svg>
+  );
+}
+function MailIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" className="provider-icon" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <path d="M4 6h16v12H4z"/>
+      <path d="m4 7 8 7 8-7"/>
+    </svg>
+  );
+}
+
+export function CommunitySection({ section, dmTargetId, setDmTargetId }) {
+  const {
+    supabaseConfigured, user, profile, loading, error, setError,
+    signInGoogle, signInGithub, signInWithEmail, signUpWithEmail,
+    signOut, setProfile,
+  } = useAuth();
+  const [tab, setTab] = useState(section === 'profile' ? 'profile' : 'forum');
   const [profilesMap, setProfilesMap] = useState({});
   const [selectedProfileId, setSelectedProfileId] = useState(null);
 
-  // forum
+  const [authMode, setAuthMode] = useState('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authMsg, setAuthMsg] = useState('');
+
   const [forum, setForum] = useState([]);
   const [forumText, setForumText] = useState('');
   const [forumBusy, setForumBusy] = useState(false);
 
-  // dm
-  const [conversations, setConversations] = useState([]); // {id, other}
-  const [activeConv, setActiveConv] = useState(null); // {id, other}
+  const [conversations, setConversations] = useState([]);
+  const [activeConv, setActiveConv] = useState(null);
   const [dmMessages, setDmMessages] = useState([]);
   const [dmText, setDmText] = useState('');
   const [dmBusy, setDmBusy] = useState(false);
   const [dmFile, setDmFile] = useState(null);
   const dmEndRef = useRef(null);
 
-  // voice
   const [recording, setRecording] = useState(false);
   const [recSec, setRecSec] = useState(0);
   const mediaRecRef = useRef(null);
@@ -47,7 +80,6 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId, onOpenDM 
   const recTimerRef = useRef(null);
   const recStreamRef = useRef(null);
 
-  // profile edit
   const [editName, setEditName] = useState('');
   const [editUsername, setEditUsername] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
@@ -314,7 +346,6 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId, onOpenDM 
         display_name: String(editName || '').trim().slice(0, 60) || profile.display_name,
         username: String(editUsername || '').trim().slice(0, 24) || profile.username,
       };
-      // username can be changed only once; DB enforces too
       const { data, error: err } = await supabase.from('profiles').update(patch).eq('id', user.id).select('*').single();
       if (err) throw err;
       setProfile(data);
@@ -344,6 +375,26 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId, onOpenDM 
     }
   };
 
+  const onEmailAuth = async (e) => {
+    e.preventDefault();
+    const em = email.trim();
+    const pw = password;
+    if (!em || !pw) return;
+    setAuthBusy(true); setAuthMsg(''); setError('');
+    try {
+      if (authMode === 'signup') {
+        const { data, error: err } = await signUpWithEmail(em, pw);
+        if (err) return;
+        if (data?.user && !data?.session) setAuthMsg('Письмо отправлено. Подтвердите email, затем войдите.');
+      } else {
+        const { error: err } = await signInWithEmail(em, pw);
+        if (err) return;
+      }
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
   const selectedProfile = selectedProfileId ? (profilesMap[selectedProfileId] || null) : null;
   const canChangeUsername = !!profile && !profile.username_changed;
 
@@ -362,11 +413,44 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId, onOpenDM 
       )}
 
       {supabaseConfigured && !user && (
-        <div className="panel auth-panel">
-          <p className="panel-title">Вход</p>
-          <p className="panel-text">Вход и регистрация — только через Google.</p>
-          <button type="button" className="ig-btn primary" onClick={signInGoogle}>Войти через Google</button>
+        <div className="panel auth-panel auth-panel-rich">
+          <p className="panel-title">{authMode === 'signup' ? 'Регистрация' : 'Вход'}</p>
+          <p className="panel-text">Войдите через Google, GitHub или email.</p>
+
+          <div className="auth-providers">
+            <button type="button" className="auth-provider-btn" onClick={signInGoogle} disabled={authBusy || loading}>
+              <GoogleIcon />
+              <span>Продолжить с Google</span>
+            </button>
+            <button type="button" className="auth-provider-btn" onClick={signInGithub} disabled={authBusy || loading}>
+              <GitHubIcon />
+              <span>Продолжить с GitHub</span>
+            </button>
+          </div>
+
+          <div className="auth-divider"><span>или email</span></div>
+
+          <form className="auth-email-form" onSubmit={onEmailAuth}>
+            <label className="owner-field">
+              <span>Email</span>
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
+            </label>
+            <label className="owner-field">
+              <span>Пароль</span>
+              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'} minLength={6} required />
+            </label>
+            <button type="submit" className="ig-btn primary auth-submit" disabled={authBusy || loading}>
+              <MailIcon />
+              <span>{authBusy ? '...' : (authMode === 'signup' ? 'Создать аккаунт' : 'Войти по email')}</span>
+            </button>
+          </form>
+
+          <button type="button" className="auth-switch" onClick={() => { setAuthMode((m) => m === 'signup' ? 'login' : 'signup'); setAuthMsg(''); setError(''); }}>
+            {authMode === 'signup' ? 'Уже есть аккаунт? Войти' : 'Нет аккаунта? Регистрация'}
+          </button>
+
           {loading ? <p className="panel-text">Загрузка...</p> : null}
+          {authMsg ? <p className="panel-text auth-msg" role="status">{authMsg}</p> : null}
           {error ? <p className="owner-error" role="status">{error}</p> : null}
         </div>
       )}

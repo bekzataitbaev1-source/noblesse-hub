@@ -9,60 +9,139 @@ import { MusicSection } from './MusicSection.jsx';
 import { CommunitySection } from './CommunitySection.jsx';
 import { CookieBanner } from './CookieBanner.jsx';
 import { useAuth } from './context/AuthContext.jsx';
+import { useSiteContent } from './lib/useSiteContent.js';
 import { soundtrack } from './data/soundtrack.js';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 
 gsap.registerPlugin(ScrollTrigger);
 
-function LegalModal({ kind, onClose }) {
+function renderLegalBody(text) {
+  const blocks = String(text || '').split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean);
+  return blocks.map((block, i) => {
+    const lines = block.split('\n').map((l) => l.trim()).filter(Boolean);
+    const heading = lines[0]?.startsWith('## ') ? lines[0].slice(3).trim() : null;
+    const rest = heading ? lines.slice(1) : lines;
+    return (
+      <div className="legal-block" key={i}>
+        {heading ? <h3 className="legal-heading">{heading}</h3> : null}
+        {rest.map((line, j) => <p key={j}>{line.replace(/^[-*]\s+/, '• ')}</p>)}
+      </div>
+    );
+  });
+}
+
+function LegalModal({ kind, onClose, t }) {
   if (!kind) return null;
   const isTerms = kind === 'terms';
+  const title = t(isTerms ? 'legal.termsTitle' : 'legal.privacyTitle');
+  const body = t(isTerms ? 'legal.termsBody' : 'legal.privacyBody');
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={isTerms ? 'Пользовательское соглашение' : 'Политика конфиденциальности'} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="modal-panel">
+    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="modal-panel legal-modal-panel">
         <div className="modal-head">
-          <h2 className="modal-title">{isTerms ? 'Пользовательское соглашение' : 'Политика конфиденциальности'}</h2>
+          <h2 className="modal-title">{title}</h2>
           <button type="button" className="modal-close" onClick={onClose} aria-label="Закрыть">×</button>
         </div>
-        <div className="modal-body">
-          {isTerms ? (
-            <>
-              <p>Используя сайт Noblesse, вы соглашаетесь с правилами ниже.</p>
-              <p>1. Сайт предоставляется «как есть» и носит информационный/фанатский характер.</p>
-              <p>2. Материалы раздела о сериале собраны для фанатского ознакомления. Права на произведение принадлежат правообладателям.</p>
-              <p>3. Пользователь не размещает незаконный контент и не нарушает работу сайта.</p>
-              <p>4. Содержание сайта может изменяться без предварительного уведомления.</p>
-              <p>5. По вопросам работы сайта используйте контакты, указанные в профиле.</p>
-            </>
-          ) : (
-            <>
-              <p>Какие данные обрабатывает сайт Noblesse.</p>
-              <p>1. Данные профиля владельца (счётчики, ссылки, цитата), которые он вводит вручную, хранятся только в вашем браузере (localStorage) и не отправляются на сервер этим сайтом.</p>
-              <p>2. PIN владельца проверяется локально в браузере и предназначен только для ограничения доступа к редактированию на этом устройстве.</p>
-              <p>3. При включённой интеграции Supabase (вход через Google, чат, профиль) данные аккаунта и сообщения обрабатываются Supabase по его правилам и настройкам проекта.</p>
-              <p>4. Cookie/localStorage используются для работы настроек сайта и сохранения выбора cookie.</p>
-              <p>5. Микрофон/камера/файлы запрашиваются браузером только после действия пользователя (запись голосового, выбор фото/видео).</p>
-              <p>6. Очистка данных браузера удаляет локально сохранённые настройки профиля.</p>
-            </>
-          )}
+        <div className="modal-body legal-body">
+          {renderLegalBody(body)}
         </div>
       </div>
     </div>
   );
 }
 
+function OwnerEditor({ t, content, save, saving, onClose }) {
+  const [draft, setDraft] = useState({});
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    setDraft({
+      'brand.logoText': t('brand.logoText'),
+      'brand.favicon': t('brand.favicon'),
+      'home.menuBrand': t('home.menuBrand'),
+      'home.menuSeries': t('home.menuSeries'),
+      'home.menuCommunity': t('home.menuCommunity'),
+      'home.footerInstagramUrl': t('home.footerInstagramUrl'),
+      'home.footerInstagramLabel': t('home.footerInstagramLabel'),
+      'legal.ownerName': t('legal.ownerName'),
+      'legal.termsTitle': t('legal.termsTitle'),
+      'legal.privacyTitle': t('legal.privacyTitle'),
+      'legal.termsBody': t('legal.termsBody'),
+      'legal.privacyBody': t('legal.privacyBody'),
+    });
+  }, [content, t]);
+
+  const set = (k, v) => setDraft((d) => ({ ...d, [k]: v }));
+
+  const onSave = async (e) => {
+    e.preventDefault();
+    setMsg(''); setErr('');
+    const { error } = await save(draft);
+    if (error) setErr(error.message || 'Не удалось сохранить.');
+    else setMsg('Сохранено.');
+  };
+
+  const fields = [
+    ['brand.logoText', 'Текст логотипа (NOBLESSE)', 'input'],
+    ['brand.favicon', 'Favicon / иконка (URL или /favicon.svg)', 'input'],
+    ['home.menuBrand', 'Название в меню', 'input'],
+    ['home.menuSeries', 'Название раздела сериала', 'input'],
+    ['home.menuCommunity', 'Название раздела сообщества', 'input'],
+    ['home.footerInstagramUrl', 'Ссылка Instagram (футер)', 'input'],
+    ['home.footerInstagramLabel', 'Подпись Instagram (aria)', 'input'],
+    ['legal.ownerName', 'Владелец (для документов)', 'input'],
+    ['legal.termsTitle', 'Заголовок соглашения', 'input'],
+    ['legal.termsBody', 'Текст соглашения', 'textarea'],
+    ['legal.privacyTitle', 'Заголовок политики', 'input'],
+    ['legal.privacyBody', 'Текст политики', 'textarea'],
+  ];
+
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Редактирование сайта" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="modal-panel owner-editor-panel">
+        <div className="modal-head">
+          <h2 className="modal-title">Редактирование сайта</h2>
+          <button type="button" className="modal-close" onClick={onClose} aria-label="Закрыть">×</button>
+        </div>
+        <form className="modal-body owner-editor-body" onSubmit={onSave}>
+          {fields.map(([key, label, kind]) => (
+            <label className="owner-field" key={key}>
+              <span>{label}</span>
+              {kind === 'textarea'
+                ? <textarea value={draft[key] ?? ''} onChange={(e) => set(key, e.target.value)} rows={10} />
+                : <input value={draft[key] ?? ''} onChange={(e) => set(key, e.target.value)} />}
+            </label>
+          ))}
+          {err ? <p className="owner-error" role="status">{err}</p> : null}
+          {msg ? <p className="panel-text" role="status">{msg}</p> : null}
+          <div className="owner-row">
+            <button type="submit" className="ig-btn primary" disabled={saving}>{saving ? 'Сохранение...' : 'Сохранить в базу'}</button>
+            <button type="button" className="ig-btn" onClick={onClose}>Закрыть</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
-  const { profile: authProfile } = useAuth();
+  const { profile: authProfile, isOwner } = useAuth();
+  const site = useSiteContent();
+  const t = site.t;
+
   const [menuOpen, setMenuOpen] = useState(false);
-  const [section, setSection] = useState('home'); // home | entities | arsenal | diary | music | chat | profile
+  const [section, setSection] = useState('home');
   const [legal, setLegal] = useState(null);
   const [dmTargetId, setDmTargetId] = useState(null);
+  const [ownerEditorOpen, setOwnerEditorOpen] = useState(false);
+  const [introReady, setIntroReady] = useState(false);
   const heroRef = useRef(null);
   const logoRef = useRef(null);
   const cardRef = useRef(null);
+  const introRanRef = useRef(false);
 
-  // music (persistent)
   const audioRef = useRef(null);
   const [trackIndex, setTrackIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -72,9 +151,39 @@ export default function App() {
   const [musicError, setMusicError] = useState('');
 
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') { setMenuOpen(false); setLegal(null); } };
+    const onKey = (e) => { if (e.key === 'Escape') { setMenuOpen(false); setLegal(null); setOwnerEditorOpen(false); } };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  useEffect(() => {
+    const favicon = t('brand.favicon') || '/favicon.svg';
+    let link = document.querySelector("link[rel~='icon']");
+    if (!link) { link = document.createElement('link'); link.rel = 'icon'; document.head.appendChild(link); }
+    link.href = favicon;
+    document.title = t('brand.logoText') || 'NOBLESSE';
+  }, [t]);
+
+  useEffect(() => {
+    if (introRanRef.current) return;
+    introRanRef.current = true;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const logo = logoRef.current;
+    const card = cardRef.current;
+    const rest = Array.from(document.querySelectorAll('[data-intro-rest]'));
+    if (reduce || !logo) {
+      setIntroReady(true);
+      return;
+    }
+    gsap.set(logo, { opacity: 0, y: 16, scale: 0.985 });
+    gsap.set(rest, { opacity: 0, y: 10 });
+    if (card) gsap.set(card, { opacity: 0, y: 18 });
+    const tl = gsap.timeline({ defaults: { ease: 'power2.out' } });
+    tl.to(logo, { opacity: 1, y: 0, scale: 1, duration: 0.9 });
+    tl.to(rest, { opacity: 1, y: 0, duration: 0.55, stagger: 0.06 }, '-=0.15');
+    if (card) tl.to(card, { opacity: 1, y: 0, duration: 0.7 }, '-=0.35');
+    tl.add(() => setIntroReady(true));
+    return () => tl.kill();
   }, []);
 
   useEffect(() => {
@@ -99,9 +208,8 @@ export default function App() {
       });
     }, heroRef);
     return () => ctx.revert();
-  }, []);
+  }, [introReady]);
 
-  // audio wiring
   useEffect(() => { if (audioRef.current) audioRef.current.volume = volume; }, [volume]);
   useEffect(() => {
     const a = audioRef.current;
@@ -171,30 +279,38 @@ export default function App() {
     openSection('chat');
   };
 
+  const logoText = t('brand.logoText') || 'NOBLESSE';
+
   return (
     <div className="app">
       <AmbientBackground />
       <audio ref={audioRef} src={soundtrack[trackIndex]?.src} preload="metadata" />
 
-      <button type="button" className={`menu-toggle ${menuOpen ? 'open' : ''}`} aria-label="Открыть меню" aria-expanded={menuOpen} aria-controls="side-menu" onClick={() => setMenuOpen(v => !v)}>
+      <button type="button" className={menu-toggle } aria-label="Открыть меню" aria-expanded={menuOpen} aria-controls="side-menu" onClick={() => setMenuOpen(v => !v)} data-intro-rest>
         <span /><span /><span />
       </button>
 
-      <div className={`menu-scrim ${menuOpen ? 'open' : ''}`} onClick={() => setMenuOpen(false)} aria-hidden="true" />
-      <aside id="side-menu" className={`side-menu ${menuOpen ? 'open' : ''}`} aria-label="Меню">
+      {isOwner && (
+        <button type="button" className="owner-edit-btn" onClick={() => setOwnerEditorOpen(true)} data-intro-rest aria-label="Редактировать сайт">
+          Редактировать
+        </button>
+      )}
+
+      <div className={menu-scrim } onClick={() => setMenuOpen(false)} aria-hidden="true" />
+      <aside id="side-menu" className={side-menu } aria-label="Меню">
         <div className="side-menu-inner">
-          <p className="side-menu-brand">NOBLESSE</p>
+          <p className="side-menu-brand">{t('home.menuBrand') || logoText}</p>
           <nav className="side-nav" aria-label="Разделы">
-            <button type="button" className={`side-link ${section === 'home' ? 'active' : ''}`} onClick={() => openSection('home')}>Главная</button>
+            <button type="button" className={side-link } onClick={() => openSection('home')}>Главная</button>
             <div className="side-group">
-              <p className="side-group-title">Любимый сериал владельца: Сверхъестественное</p>
+              <p className="side-group-title">{t('home.menuSeries')}</p>
               <button type="button" className={`side-link sub ${section === 'entities' ? 'active' : ''}`} onClick={() => openSection('entities')}>Сущности</button>
               <button type="button" className={`side-link sub ${section === 'arsenal' ? 'active' : ''}`} onClick={() => openSection('arsenal')}>Арсенал</button>
               <button type="button" className={`side-link sub ${section === 'diary' ? 'active' : ''}`} onClick={() => openSection('diary')}>Дневник Джона</button>
               <button type="button" className={`side-link sub ${section === 'music' ? 'active' : ''}`} onClick={() => openSection('music')}>Музыка</button>
             </div>
             <div className="side-group">
-              <p className="side-group-title">Сообщество</p>
+              <p className="side-group-title">{t('home.menuCommunity')}</p>
               <button type="button" className={`side-link sub ${section === 'chat' ? 'active' : ''}`} onClick={() => openSection('chat')}>Обсуждение</button>
               <button type="button" className={`side-link sub ${section === 'profile' ? 'active' : ''}`} onClick={() => openSection('profile')}>{authProfile ? 'Профиль' : 'Вход'}</button>
             </div>
@@ -206,7 +322,7 @@ export default function App() {
         <section className="hero" ref={heroRef}>
           <div className="hero-inner">
             <div className="brand-block" ref={logoRef}>
-              <NoblesseLogo />
+              <NoblesseLogo text={logoText} />
             </div>
             <div className="profile-block" ref={cardRef}>
               <InstagramCard />
@@ -246,9 +362,9 @@ export default function App() {
 
         <footer className="site-footer" aria-label="Низ страницы">
           <div className="footer-inner">
-            <button type="button" className="footer-link" onClick={() => setLegal('terms')}>Пользовательское соглашение</button>
-            <button type="button" className="footer-link" onClick={() => setLegal('privacy')}>Политика конфиденциальности</button>
-            <a className="footer-ig" href="https://instagram.com/7bakii" target="_blank" rel="noreferrer noopener" aria-label="Instagram 7bakii">
+            <button type="button" className="footer-link" onClick={() => setLegal('terms')}>{t('legal.termsTitle')}</button>
+            <button type="button" className="footer-link" onClick={() => setLegal('privacy')}>{t('legal.privacyTitle')}</button>
+            <a className="footer-ig" href={t('home.footerInstagramUrl')} target="_blank" rel="noreferrer noopener" aria-label={t('home.footerInstagramLabel') || 'Instagram'}>
               <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
                 <rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" strokeWidth="1.6"/>
                 <circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" strokeWidth="1.6"/>
@@ -259,7 +375,10 @@ export default function App() {
         </footer>
       </main>
 
-      <LegalModal kind={legal} onClose={() => setLegal(null)} />
+      <LegalModal kind={legal} onClose={() => setLegal(null)} t={t} />
+      {ownerEditorOpen && isOwner && (
+        <OwnerEditor t={t} content={site.content} save={site.save} saving={site.saving} onClose={() => setOwnerEditorOpen(false)} />
+      )}
       <CookieBanner onOpenPrivacy={() => setLegal('privacy')} />
     </div>
   );
