@@ -50,11 +50,12 @@ create index if not exists direct_messages_conv_idx on public.direct_messages (c
 
 -- updated_at trigger
 create or replace function public.set_updated_at()
-returns trigger language plpgsql as 
+returns trigger language plpgsql as $$
 begin
   new.updated_at = now();
   return new;
-end; ;
+end;
+$$;
 
 drop trigger if exists trg_profiles_updated_at on public.profiles;
 create trigger trg_profiles_updated_at before update on public.profiles
@@ -66,7 +67,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = public
-as 
+as $$
 declare
   base_name text;
   uname text;
@@ -91,7 +92,8 @@ begin
   )
   on conflict (id) do nothing;
   return new;
-end; ;
+end;
+$$;
 
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
@@ -102,7 +104,7 @@ for each row execute function public.handle_new_user();
 create or replace function public.enforce_username_change_limit()
 returns trigger
 language plpgsql
-as 
+as $$
 begin
   if new.username is distinct from old.username then
     if old.username_changed = true then
@@ -111,7 +113,8 @@ begin
     new.username_changed := true;
   end if;
   return new;
-end; ;
+end;
+$$;
 
 drop trigger if exists trg_username_change_limit on public.profiles;
 create trigger trg_username_change_limit
@@ -125,6 +128,8 @@ alter table public.direct_conversations enable row level security;
 alter table public.direct_messages enable row level security;
 
 -- profiles policies
+grant select on public.profiles to anon, authenticated;
+
 drop policy if exists "profiles select all" on public.profiles;
 create policy "profiles select all" on public.profiles
 for select using (true);
@@ -230,7 +235,7 @@ returns bigint
 language plpgsql
 security definer
 set search_path = public
-as 
+as $$
 declare
   a uuid;
   b uuid;
@@ -255,6 +260,7 @@ begin
     select id into cid from public.direct_conversations where user_a = a and user_b = b;
   end if;
   return cid;
-end; ;
+end;
+$$;
 
 grant execute on function public.get_or_create_direct_conversation(uuid) to authenticated;

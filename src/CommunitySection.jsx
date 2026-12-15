@@ -36,6 +36,10 @@ function GitHubIcon() {
     </svg>
   );
 }
+function isPermissionError(error) {
+  return error?.code === '42501' || /permission denied|row-level security/i.test(error?.message || '');
+}
+
 function MailIcon() {
   return (
     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" className="provider-icon" fill="none" stroke="currentColor" strokeWidth="1.8">
@@ -45,13 +49,13 @@ function MailIcon() {
   );
 }
 
-export function CommunitySection({ section, dmTargetId, setDmTargetId }) {
+export function CommunitySection({ section, dmTargetId, setDmTargetId, onOpenAuth }) {
   const {
     supabaseConfigured, user, profile, loading, error, setError,
     signInGoogle, signInGithub, signInWithEmail, signUpWithEmail,
     signOut, setProfile,
   } = useAuth();
-  const [tab, setTab] = useState(section === 'profile' ? 'profile' : 'forum');
+  const [tab, setTab] = useState(section === 'profile' ? 'profile' : section === 'dm' ? 'dm' : section === 'auth' ? 'auth' : 'forum');
   const [profilesMap, setProfilesMap] = useState({});
   const [selectedProfileId, setSelectedProfileId] = useState(null);
 
@@ -85,7 +89,12 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId }) {
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileMsg, setProfileMsg] = useState('');
 
-  useEffect(() => { setTab(section === 'profile' ? 'profile' : (tab === 'profile' ? 'forum' : tab)); }, [section]); // eslint-disable-line
+  useEffect(() => {
+    setTab(section === 'profile' ? 'profile' : section === 'dm' ? 'dm' : section === 'auth' ? 'auth' : 'forum');
+  }, [section]);
+  useEffect(() => {
+    if (user && tab === 'auth') setTab('profile');
+  }, [user, tab]);
   useEffect(() => { if (profile) { setEditName(profile.display_name || ''); setEditUsername(profile.username || ''); } }, [profile]);
 
   const upsertProfiles = (list) => {
@@ -99,22 +108,34 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId }) {
   const loadProfileById = async (id) => {
     if (!supabase || !id) return null;
     if (profilesMap[id]) return profilesMap[id];
-    const { data } = await supabase.from('profiles').select('*').eq('id', id).maybeSingle();
-    if (data) upsertProfiles([data]);
-    return data || null;
+    try {
+      const { data, error: profileError } = await supabase.from('profiles').select('*').eq('id', id).maybeSingle();
+      if (profileError || !data) return null;
+      upsertProfiles([data]);
+      return data;
+    } catch {
+      return null;
+    }
   };
 
   const loadForum = async () => {
     if (!supabase) return;
     const { data, error: err } = await supabase
       .from('forum_messages')
-      .select('id,user_id,body,created_at,profiles(id,username,display_name,avatar_url)')
+      .select('id,user_id,body,created_at')
       .order('created_at', { ascending: false })
       .limit(80);
-    if (err) { setError(err.message); return; }
+    if (err) {
+      if (isPermissionError(err)) {
+        setForum([]);
+        setError('');
+      } else {
+        setError(err.message);
+      }
+      return;
+    }
     const rows = (data || []).reverse();
     setForum(rows);
-    upsertProfiles(rows.map((r) => r.profiles).filter(Boolean));
   };
 
   const loadConversations = async () => {
@@ -156,7 +177,7 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId }) {
   };
 
   useEffect(() => {
-    if (!supabaseConfigured || !supabase) return;
+    if (!supabaseConfigured || !supabase || !user || tab !== 'forum') return undefined;
     loadForum();
     const ch = supabase
       .channel('forum_messages_rt')
@@ -168,7 +189,7 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId }) {
       })
       .subscribe();
     return () => { supabase.removeChannel(ch); };
-  }, [supabaseConfigured]); // eslint-disable-line
+  }, [supabaseConfigured, user?.id, tab]); // eslint-disable-line
 
   useEffect(() => {
     if (!supabaseConfigured || !supabase || !user) return;
@@ -339,7 +360,7 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId }) {
 
   const saveProfile = async (e) => {
     e.preventDefault();
-    if (!supabase || !user || !profile) return;
+    if (!supabase || !user || !profile || profile.localOnly) return;
     setSavingProfile(true); setError(''); setProfileMsg('');
     try {
       const patch = {
@@ -358,7 +379,7 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId }) {
   };
 
   const uploadProfileImage = async (file, bucket, field) => {
-    if (!supabase || !user || !file) return;
+    if (!supabase || !user || !file || profile?.localOnly) return;
     setError(''); setProfileMsg('');
     try {
       const ext = (file.name || 'jpg').split('.').pop() || 'jpg';
@@ -399,20 +420,20 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId }) {
   const canChangeUsername = !!profile && !profile.username_changed;
 
   return (
-    <section className="content-section" id={section === 'profile' ? 'profile' : 'chat'} aria-labelledby="community-title">
+    <section className="content-section" id={section === 'profile' ? 'profile' : section === 'auth' ? 'auth' : section === 'dm' ? 'dm' : 'chat'} aria-labelledby="community-title">
       <div className="section-head">
         <p className="section-kicker"><span className="k-line" aria-hidden="true" /><span>Сообщество</span></p>
-        <h2 className="section-title" id="community-title">{section === 'profile' ? 'Профиль' : 'Обсуждение'}</h2>
+        <h2 className="section-title" id="community-title">{section === 'profile' ? 'Профиль' : section === 'auth' ? 'Вход' : section === 'dm' ? 'Личные сообщения' : 'Обсуждение'}</h2>
       </div>
 
-      {!supabaseConfigured && (
+      {!supabaseConfigured && tab === 'auth' && (
         <div className="panel note-panel">
           <p className="panel-title">Supabase не подключён</p>
           <p className="panel-text">Вход, профили и чат включатся после настройки <code>.env</code> и <code>supabase/schema.sql</code>.</p>
         </div>
       )}
 
-      {supabaseConfigured && !user && (
+      {supabaseConfigured && !user && tab === 'auth' && (
         <div className="panel auth-panel auth-panel-rich">
           <p className="panel-title">{authMode === 'signup' ? 'Регистрация' : 'Вход'}</p>
           <p className="panel-text">Войдите через Google, GitHub или email.</p>
@@ -455,12 +476,33 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId }) {
         </div>
       )}
 
+      {!user && tab === 'profile' && (
+        <div className="panel profile-guest-panel">
+          <Avatar url={null} name="Профиль" size={72} />
+          <div>
+            <p className="panel-title">Ваш профиль</p>
+            <p className="panel-text">
+              {loading ? 'Проверяем сессию…' : 'Войдите, чтобы открыть и настроить профиль.'}
+            </p>
+          </div>
+          {!loading ? <button type="button" className="ig-btn primary" onClick={onOpenAuth}>Войти</button> : null}
+        </div>
+      )}
+
+      {!user && tab !== 'auth' && tab !== 'profile' && (
+        <div className="panel note-panel">
+          <p className="panel-title">Раздел сообщества</p>
+          <p className="panel-text">Войдите, чтобы открыть чат и личные сообщения.</p>
+          <button type="button" className="ig-btn primary" onClick={onOpenAuth}>Войти</button>
+        </div>
+      )}
+
       {supabaseConfigured && user && (
         <div className="community-layout">
           <div className="community-tabs">
+            <button type="button" className={`filter-chip ${tab === 'profile' ? 'active' : ''}`} onClick={() => setTab('profile')}>Профиль</button>
             <button type="button" className={`filter-chip ${tab === 'forum' ? 'active' : ''}`} onClick={() => setTab('forum')}>Общий чат</button>
             <button type="button" className={`filter-chip ${tab === 'dm' ? 'active' : ''}`} onClick={() => { setTab('dm'); if (!conversations.length) loadConversations(); }}>Личные сообщения</button>
-            <button type="button" className={`filter-chip ${tab === 'profile' ? 'active' : ''}`} onClick={() => setTab('profile')}>Профиль</button>
             <div className="community-tabs-spacer" />
             <button type="button" className="filter-chip" onClick={signOut}>Выйти</button>
           </div>
@@ -569,6 +611,18 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId }) {
           )}
 
           {tab === 'profile' && profile && (
+            profile.localOnly ? (
+              <div className="panel profile-unavailable">
+                <div className="profile-head">
+                  <Avatar url={profile.avatar_url} name={profile.display_name || profile.username} size={72} />
+                  <div className="profile-head-meta">
+                    <p className="profile-display">{profile.display_name || 'Пользователь'}</p>
+                    <p className="profile-username">@{profile.username || 'user'}</p>
+                  </div>
+                </div>
+                <p className="panel-text">Профиль загружен временно. Таблица profiles недоступна, редактирование отключено.</p>
+              </div>
+            ) : (
             <div className="profile-panel">
               <div className="profile-banner">
                 {profile.banner_url ? <img src={profile.banner_url} alt="" className="profile-banner-img" /> : <div className="profile-banner-empty" aria-hidden="true" />}
@@ -607,6 +661,7 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId }) {
               </div>
               {profileMsg ? <p className="panel-text">{profileMsg}</p> : null}
             </div>
+            )
           )}
         </div>
       )}

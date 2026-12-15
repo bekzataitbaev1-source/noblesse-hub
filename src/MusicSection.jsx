@@ -23,6 +23,7 @@ export function MusicSection({
           <p className="music-now">Сейчас играет</p>
           <h3 className="music-title">{t?.title}</h3>
           <p className="music-artist">{t?.artist}{t?.note ? <span className="music-note"> · {t.note}</span> : null}</p>
+          {t?.placeholder ? <p className="music-placeholder-note" role="status">Локальная тихая заглушка. Замените файл в public/music на лицензированный трек.</p> : null}
 
           <div className="music-progress-row">
             <span className="music-time">{fmtTime(currentTime)}</span>

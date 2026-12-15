@@ -15,6 +15,10 @@ create table if not exists public.site_owners (
 alter table public.site_content enable row level security;
 alter table public.site_owners enable row level security;
 
+grant select on public.site_content to anon, authenticated;
+grant select, insert, update, delete on public.site_content to authenticated;
+grant select on public.site_owners to authenticated;
+
 drop policy if exists "site_content read all" on public.site_content;
 create policy "site_content read all" on public.site_content for select using (true);
 
@@ -30,11 +34,11 @@ language sql
 stable
 security definer
 set search_path = public
-as 
+as $$
   select exists (
     select 1 from public.site_owners where user_id = auth.uid()
   );
-;
+$$;
 
 drop policy if exists "site_content owner insert" on public.site_content;
 create policy "site_content owner insert" on public.site_content
@@ -56,13 +60,13 @@ using (public.is_site_owner());
 create or replace function public.site_content_stamp()
 returns trigger
 language plpgsql
-as 
+as $$
 begin
   new.updated_at = now();
   new.updated_by = auth.uid();
   return new;
 end;
-;
+$$;
 
 drop trigger if exists trg_site_content_stamp on public.site_content;
 create trigger trg_site_content_stamp

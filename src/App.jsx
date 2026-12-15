@@ -124,13 +124,14 @@ function OwnerEditor({ t, content, save, saving, onClose }) {
 }
 
 export default function App() {
-  const { profile: authProfile, isOwner } = useAuth();
+  const { user, isOwner } = useAuth();
   const site = useSiteContent();
   const t = site.t;
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [section, setSection] = useState('home');
   const [legal, setLegal] = useState(null);
+  const [cookieSettingsOpen, setCookieSettingsOpen] = useState(false);
   const [dmTargetId, setDmTargetId] = useState(null);
   const [ownerEditorOpen, setOwnerEditorOpen] = useState(false);
   const [introPhase, setIntroPhase] = useState(() => {
@@ -151,7 +152,7 @@ export default function App() {
   const [musicError, setMusicError] = useState('');
 
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') { setMenuOpen(false); setLegal(null); setOwnerEditorOpen(false); } };
+    const onKey = (e) => { if (e.key === 'Escape') { setMenuOpen(false); setLegal(null); setCookieSettingsOpen(false); setOwnerEditorOpen(false); } };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
@@ -356,8 +357,10 @@ export default function App() {
             </div>
             <div className="side-group">
               <p className="side-group-title">{t('home.menuCommunity')}</p>
-              <button type="button" className={`side-link sub ${section === 'chat' ? 'active' : ''}`} onClick={() => openSection('chat')}>Обсуждение</button>
-              <button type="button" className={`side-link sub ${section === 'profile' ? 'active' : ''}`} onClick={() => openSection('profile')}>{authProfile ? 'Профиль' : 'Вход'}</button>
+              <button type="button" className={`side-link sub ${section === 'profile' ? 'active' : ''}`} onClick={() => openSection('profile')}>Профиль</button>
+              <button type="button" className={`side-link sub ${section === 'chat' ? 'active' : ''}`} onClick={() => openSection('chat')}>Общий чат</button>
+              <button type="button" className={`side-link sub ${section === 'dm' ? 'active' : ''}`} onClick={() => openSection('dm')}>Личные сообщения</button>
+              {!user ? <button type="button" className={`side-link sub ${section === 'auth' ? 'active' : ''}`} onClick={() => openSection('auth')}>Войти</button> : null}
             </div>
           </nav>
         </div>
@@ -395,13 +398,14 @@ export default function App() {
             onVolume={setVolume}
           />
         )}
-        {(section === 'chat' || section === 'profile') && (
+        {(section === 'chat' || section === 'profile' || section === 'dm' || section === 'auth') && (
           <CommunitySection
             section={section}
             dmTargetId={dmTargetId}
             setDmTargetId={setDmTargetId}
             onOpenDM={openDirectMessages}
             onOpenProfile={() => openSection('profile')}
+            onOpenAuth={() => openSection('auth')}
           />
         )}
 
@@ -409,6 +413,7 @@ export default function App() {
           <div className="footer-inner">
             <button type="button" className="footer-link" onClick={() => setLegal('terms')}>{t('legal.termsTitle')}</button>
             <button type="button" className="footer-link" onClick={() => setLegal('privacy')}>{t('legal.privacyTitle')}</button>
+            <button type="button" className="footer-link" onClick={() => setCookieSettingsOpen(true)}>Cookie</button>
             <a className="footer-ig" href={t('home.footerInstagramUrl')} target="_blank" rel="noreferrer noopener" aria-label={t('home.footerInstagramLabel') || 'Instagram'}>
               <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
                 <rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" strokeWidth="1.6"/>
@@ -424,7 +429,12 @@ export default function App() {
       {ownerEditorOpen && isOwner && (
         <OwnerEditor t={t} content={site.content} save={site.save} saving={site.saving} onClose={() => setOwnerEditorOpen(false)} />
       )}
-      <CookieBanner onOpenPrivacy={() => setLegal('privacy')} />
+      <CookieBanner
+        onOpenPrivacy={() => { setCookieSettingsOpen(false); setLegal('privacy'); }}
+        settingsOpen={cookieSettingsOpen}
+        onOpenSettings={() => setCookieSettingsOpen(true)}
+        onCloseSettings={() => setCookieSettingsOpen(false)}
+      />
     </div>
   );
 }

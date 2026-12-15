@@ -14,20 +14,44 @@ export function AuthProvider({ children }) {
   async function ensureProfile(user) {
     if (!supabase || !user) return null;
     const base = profileFromUser(user);
-    let { data, error: selErr } = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle();
-    if (selErr) throw selErr;
-    if (!data) {
-      const { data: ins, error: insErr } = await supabase.from('profiles').insert(base).select('*').single();
-      if (insErr) {
-        const { data: again } = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle();
-        data = again || null;
-        if (!data) throw insErr;
-      } else {
-        data = ins;
+    const localFallback = { ...base, localOnly: true };
+
+    try {
+      const { data, error: selectError } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', user.id)
+        .maybeSingle();
+      if (selectError) {
+        setProfile(localFallback);
+        return localFallback;
       }
+      if (data) {
+        setProfile(data);
+        return data;
+      }
+
+      const { data: inserted } = await supabase.from('profiles').insert(base).select('*').single();
+      if (inserted) {
+        setProfile(inserted);
+        return inserted;
+      }
+
+      const { data: retry } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', user.id)
+        .maybeSingle();
+      if (retry) {
+        setProfile(retry);
+        return retry;
+      }
+    } catch {
+      // Keep authenticated UI usable when profile storage is unavailable.
     }
-    setProfile(data);
-    return data;
+
+    setProfile(localFallback);
+    return localFallback;
   }
 
   async function loadOwner(user) {
@@ -126,10 +150,22 @@ export function AuthProvider({ children }) {
 
   const refreshProfile = async () => {
     if (!supabase || !session?.user) return null;
-    const { data, error: err } = await supabase.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
-    if (err) { setError(err.message); return null; }
-    setProfile(data);
-    return data;
+    try {
+      const { data, error: err } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', session.user.id)
+        .maybeSingle();
+      if (!err && data) {
+        setProfile(data);
+        return data;
+      }
+    } catch {
+      // Keep using the local profile fallback below.
+    }
+    const localFallback = { ...profileFromUser(session.user), localOnly: true };
+    setProfile(localFallback);
+    return localFallback;
   };
 
   const value = useMemo(() => ({

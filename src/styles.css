@@ -592,6 +592,7 @@ button {
 .music-title{ font-family:var(--display); font-size: clamp(28px,3.5vw,42px); line-height:1.05; color:#f5ecee; margin-bottom:8px; }
 .music-artist{ font-size:13px; line-height:1.7; color:#d5c6ca; margin-bottom:18px; }
 .music-note{ color:#c2aeb4; }
+.music-placeholder-note{ margin:-8px 0 16px; font-size:11px; line-height:1.6; color:#d5c6ca; }
 .music-progress-row{ display:grid; grid-template-columns: 42px minmax(0,1fr) 42px; gap:10px; align-items:center; margin-bottom:16px; }
 .music-time{ font-size:11px; color:#cdbec2; font-variant-numeric: tabular-nums; }
 .music-range{ width:100%; accent-color: #ff4fa3; cursor:pointer; }
@@ -760,4 +761,28 @@ button {
 
 @media (max-width: 700px){
   .owner-edit-btn{ top:12px; right:12px; min-height:38px; padding:0 12px; }
+}
+
+/* profile states */
+.profile-guest-panel{ display:flex; align-items:center; gap:18px; max-width:620px; }
+.profile-unavailable{ display:flex; flex-direction:column; gap:14px; max-width:620px; }
+
+/* cookie preferences */
+.cookie-banner-actions,.cookie-settings-actions{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.cookie-settings-panel{ width:min(580px, calc(100vw - 28px)); }
+.cookie-policy-action{ align-self:flex-start; background:transparent; border:0; padding:0; font:inherit; }
+
+@media (max-width: 560px){
+  .cookie-banner{ flex-direction:column; align-items:stretch; }
+  .cookie-banner-actions,.cookie-settings-actions{ width:100%; }
+  .cookie-banner-actions .ig-btn,.cookie-settings-actions .ig-btn{ flex:1 1 auto; }
+  .profile-guest-panel{ align-items:flex-start; flex-direction:column; }
+}
+
+/* Netlify injects this public HUD iframe outside the app markup. */
+iframe[name="nl-badge-frame"],
+iframe[title="Powered by Netlify"]{
+  display:none !important;
+  visibility:hidden !important;
+  pointer-events:none !important;
 }
