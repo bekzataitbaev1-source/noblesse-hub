@@ -16,7 +16,7 @@ export function CookieBanner({ onOpenPrivacy }) {
 
   if (!show) return null;
   return (
-    <div className="cookie-banner" role="dialog" aria-label="Cookie">
+    <div className="cookie-banner" role="dialog" aria-label="Cookie" data-intro-rest>
       <p className="cookie-text">
         Сайт использует cookie и локальное хранилище для работы настроек и сессии.{' '}
         <button type="button" className="cookie-link" onClick={onOpenPrivacy}>Политика конфиденциальности</button>

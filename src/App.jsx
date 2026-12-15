@@ -12,9 +12,6 @@ import { useAuth } from './context/AuthContext.jsx';
 import { useSiteContent } from './lib/useSiteContent.js';
 import { soundtrack } from './data/soundtrack.js';
 import gsap from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
-
-gsap.registerPlugin(ScrollTrigger);
 
 function renderLegalBody(text) {
   const blocks = String(text || '').split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean);
@@ -136,11 +133,14 @@ export default function App() {
   const [legal, setLegal] = useState(null);
   const [dmTargetId, setDmTargetId] = useState(null);
   const [ownerEditorOpen, setOwnerEditorOpen] = useState(false);
-  const [introReady, setIntroReady] = useState(false);
-  const heroRef = useRef(null);
+  const [introPhase, setIntroPhase] = useState(() => {
+    const reduceMotion = typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    return reduceMotion ? 'done' : 'logo';
+  });
   const logoRef = useRef(null);
   const cardRef = useRef(null);
-  const introRanRef = useRef(false);
 
   const audioRef = useRef(null);
   const [trackIndex, setTrackIndex] = useState(0);
@@ -165,103 +165,148 @@ export default function App() {
   }, [t]);
 
   useEffect(() => {
-    if (introRanRef.current) return;
-    introRanRef.current = true;
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (introPhase !== 'logo') return undefined;
     const logo = logoRef.current;
-    const card = cardRef.current;
-    const rest = Array.from(document.querySelectorAll('[data-intro-rest]'));
-    if (reduce || !logo) {
-      setIntroReady(true);
-      return;
+    if (!logo) {
+      setIntroPhase('rest');
+      return undefined;
     }
-    gsap.set(logo, { opacity: 0, y: 16, scale: 0.985 });
-    gsap.set(rest, { opacity: 0, y: 10 });
-    if (card) gsap.set(card, { opacity: 0, y: 18 });
-    const tl = gsap.timeline({ defaults: { ease: 'power2.out' } });
-    tl.to(logo, { opacity: 1, y: 0, scale: 1, duration: 0.9 });
-    tl.to(rest, { opacity: 1, y: 0, duration: 0.55, stagger: 0.06 }, '-=0.15');
-    if (card) tl.to(card, { opacity: 1, y: 0, duration: 0.7 }, '-=0.35');
-    tl.add(() => setIntroReady(true));
-    return () => tl.kill();
-  }, []);
+
+    gsap.set(logo, { autoAlpha: 0, y: 14, scale: 0.985 });
+    const tween = gsap.to(logo, {
+      autoAlpha: 1,
+      y: 0,
+      scale: 1,
+      duration: 1.7,
+      ease: 'power2.inOut',
+      onComplete: () => setIntroPhase('rest'),
+    });
+    return () => tween.kill();
+  }, [introPhase]);
 
   useEffect(() => {
-    if (!heroRef.current) return;
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const ctx = gsap.context(() => {
-      if (reduce) return;
-      gsap.set([logoRef.current, cardRef.current], { willChange: 'transform, opacity' });
-      gsap.to(logoRef.current, {
-        y: -90,
-        opacity: 0.15,
-        scale: 0.94,
-        ease: 'none',
-        scrollTrigger: { trigger: heroRef.current, start: 'top top', end: 'bottom top', scrub: 0.6 }
-      });
-      gsap.to(cardRef.current, {
-        y: 140,
-        opacity: 0,
-        scale: 0.96,
-        ease: 'none',
-        scrollTrigger: { trigger: heroRef.current, start: 'top top', end: '70% top', scrub: 0.6 }
-      });
-    }, heroRef);
-    return () => ctx.revert();
-  }, [introReady]);
+    if (introPhase !== 'rest') return undefined;
+    const rest = [cardRef.current, ...document.querySelectorAll('[data-intro-rest]')]
+      .filter((element, index, list) => element && list.indexOf(element) === index);
+
+    if (!rest.length) {
+      setIntroPhase('done');
+      return undefined;
+    }
+
+    gsap.set(rest, { autoAlpha: 0, y: 10 });
+    const tween = gsap.to(rest, {
+      autoAlpha: 1,
+      y: 0,
+      duration: 0.8,
+      stagger: 0.08,
+      ease: 'power2.out',
+      onComplete: () => setIntroPhase('done'),
+    });
+    return () => tween.kill();
+  }, [introPhase]);
+
+  const startTrack = (index) => {
+    const audio = audioRef.current;
+    const track = soundtrack[index];
+    if (!audio || !track?.src) {
+      setPlaying(false);
+      setMusicError('Трек недоступен.');
+      return;
+    }
+
+    if (audio.getAttribute('src') !== track.src) {
+      audio.src = track.src;
+      audio.load();
+      setCurrentTime(0);
+      setDuration(0);
+    }
+    setTrackIndex(index);
+    setMusicError('');
+
+    const playRequest = audio.play();
+    if (playRequest && typeof playRequest.then === 'function') {
+      playRequest
+        .then(() => setPlaying(true))
+        .catch((error) => {
+          setPlaying(false);
+          setMusicError(error?.name === 'NotAllowedError'
+            ? 'Нажмите «Играть», чтобы разрешить воспроизведение.'
+            : `Не удалось запустить трек: ${track.src}`);
+        });
+    } else {
+      setPlaying(true);
+    }
+  };
 
   useEffect(() => { if (audioRef.current) audioRef.current.volume = volume; }, [volume]);
   useEffect(() => {
-    const a = audioRef.current;
-    if (!a) return;
-    const onTime = () => setCurrentTime(a.currentTime || 0);
-    const onMeta = () => { setDuration(a.duration || 0); setMusicError(''); };
-    const onEnd = () => { setTrackIndex((i) => (i + 1) % soundtrack.length); };
-    const onErr = () => { setMusicError('Файл недоступен.'); setPlaying(false); };
-    a.addEventListener('timeupdate', onTime);
-    a.addEventListener('loadedmetadata', onMeta);
-    a.addEventListener('ended', onEnd);
-    a.addEventListener('error', onErr);
-    return () => {
-      a.removeEventListener('timeupdate', onTime);
-      a.removeEventListener('loadedmetadata', onMeta);
-      a.removeEventListener('ended', onEnd);
-      a.removeEventListener('error', onErr);
+    const audio = audioRef.current;
+    if (!audio) return undefined;
+    const onTime = () => setCurrentTime(audio.currentTime || 0);
+    const onMeta = () => { setDuration(audio.duration || 0); setMusicError(''); };
+    const onEnd = () => {
+      const currentIndex = soundtrack.findIndex((track) => track.src === audio.getAttribute('src'));
+      startTrack((currentIndex + 1 + soundtrack.length) % soundtrack.length);
     };
-  }, []);
-
-  useEffect(() => {
-    const a = audioRef.current;
-    if (!a) return;
-    a.load();
-    setCurrentTime(0);
-    setDuration(0);
-    setMusicError('');
-    if (playing) {
-      const p = a.play();
-      if (p && p.catch) p.catch(() => setPlaying(false));
-    }
-  }, [trackIndex]); // eslint-disable-line react-hooks/exhaustive-deps
+    const onError = () => {
+      setPlaying(false);
+      setMusicError(`Не удалось загрузить трек: ${audio.getAttribute('src') || 'неизвестный путь'}`);
+    };
+    audio.addEventListener('timeupdate', onTime);
+    audio.addEventListener('loadedmetadata', onMeta);
+    audio.addEventListener('ended', onEnd);
+    audio.addEventListener('error', onError);
+    return () => {
+      audio.removeEventListener('timeupdate', onTime);
+      audio.removeEventListener('loadedmetadata', onMeta);
+      audio.removeEventListener('ended', onEnd);
+      audio.removeEventListener('error', onError);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const togglePlay = () => {
-    const a = audioRef.current;
-    if (!a) return;
-    if (playing) { a.pause(); setPlaying(false); }
+    const audio = audioRef.current;
+    if (playing && audio) {
+      audio.pause();
+      setPlaying(false);
+      return;
+    }
+    startTrack(trackIndex);
+  };
+
+  const playTrack = (index) => {
+    if (index === trackIndex && playing) {
+      audioRef.current?.pause();
+      setPlaying(false);
+      return;
+    }
+    startTrack(index);
+  };
+
+  const selectTrack = (index) => {
+    if (playing) startTrack(index);
     else {
-      const p = a.play();
-      if (p && p.then) p.then(() => { setPlaying(true); setMusicError(''); }).catch(() => { setPlaying(false); setMusicError('Файл недоступен.'); });
-      else setPlaying(true);
+      setTrackIndex(index);
+      setCurrentTime(0);
+      setDuration(0);
+      setMusicError('');
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.removeAttribute('src');
+        audioRef.current.load();
+      }
     }
   };
-  const playTrack = (idx) => {
-    if (idx === trackIndex) { togglePlay(); return; }
-    setTrackIndex(idx);
-    setPlaying(true);
-    setTimeout(() => { const a = audioRef.current; if (a) { const p = a.play(); if (p && p.catch) p.catch(() => {}); } }, 0);
+
+  const seek = (value) => {
+    const audio = audioRef.current;
+    if (!audio || !Number.isFinite(audio.duration)) return;
+    audio.currentTime = Number(value);
+    setCurrentTime(Number(value));
   };
-  const seek = (v) => { const a = audioRef.current; if (!a) return; a.currentTime = Number(v); setCurrentTime(Number(v)); };
-  const prevTrack = () => setTrackIndex((i) => (i - 1 + soundtrack.length) % soundtrack.length);
-  const nextTrack = () => setTrackIndex((i) => (i + 1) % soundtrack.length);
+  const prevTrack = () => selectTrack((trackIndex - 1 + soundtrack.length) % soundtrack.length);
+  const nextTrack = () => selectTrack((trackIndex + 1) % soundtrack.length);
 
   const openSection = (id) => {
     setSection(id);
@@ -282,9 +327,9 @@ export default function App() {
   const logoText = t('brand.logoText') || 'NOBLESSE';
 
   return (
-    <div className="app">
+    <div className={`app ${introPhase !== 'done' ? `intro-${introPhase}` : ''}`}>
       <AmbientBackground />
-      <audio ref={audioRef} src={soundtrack[trackIndex]?.src} preload="metadata" />
+      <audio ref={audioRef} preload="none" />
 
       <button type="button" className={`menu-toggle ${menuOpen ? 'open' : ''}`} aria-label="Открыть меню" aria-expanded={menuOpen} aria-controls="side-menu" onClick={() => setMenuOpen(v => !v)} data-intro-rest>
         <span /><span /><span />
@@ -319,7 +364,7 @@ export default function App() {
       </aside>
 
       <main className="page" aria-label="Noblesse">
-        <section className="hero" ref={heroRef}>
+        <section className="hero">
           <div className="hero-inner">
             <div className="brand-block" ref={logoRef}>
               <NoblesseLogo text={logoText} />
@@ -360,7 +405,7 @@ export default function App() {
           />
         )}
 
-        <footer className="site-footer" aria-label="Низ страницы">
+        <footer className="site-footer" aria-label="Низ страницы" data-intro-rest>
           <div className="footer-inner">
             <button type="button" className="footer-link" onClick={() => setLegal('terms')}>{t('legal.termsTitle')}</button>
             <button type="button" className="footer-link" onClick={() => setLegal('privacy')}>{t('legal.privacyTitle')}</button>

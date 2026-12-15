@@ -691,8 +691,29 @@ button {
   .chat-input{ width:100%; }
 }
 
-/* intro reveal */
+/* intro reveal: keep all secondary content hidden until the wordmark finishes. */
 .brand-block, .profile-block, [data-intro-rest] { will-change: transform, opacity; }
+.app.intro-logo .brand-block,
+.app.intro-logo .profile-block,
+.app.intro-logo [data-intro-rest],
+.app.intro-rest .profile-block,
+.app.intro-rest [data-intro-rest] {
+  opacity: 0;
+  visibility: hidden;
+}
+.app.intro-logo .brand-block { visibility: visible; }
+
+@media (prefers-reduced-motion: reduce) {
+  .app.intro-logo .brand-block,
+  .app.intro-logo .profile-block,
+  .app.intro-logo [data-intro-rest],
+  .app.intro-rest .profile-block,
+  .app.intro-rest [data-intro-rest] {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+  }
+}
 
 /* owner edit button */
 .owner-edit-btn{
