@@ -286,7 +286,7 @@ export default function App() {
       <AmbientBackground />
       <audio ref={audioRef} src={soundtrack[trackIndex]?.src} preload="metadata" />
 
-      <button type="button" className={menu-toggle } aria-label="Открыть меню" aria-expanded={menuOpen} aria-controls="side-menu" onClick={() => setMenuOpen(v => !v)} data-intro-rest>
+      <button type="button" className={`menu-toggle ${menuOpen ? 'open' : ''}`} aria-label="Открыть меню" aria-expanded={menuOpen} aria-controls="side-menu" onClick={() => setMenuOpen(v => !v)} data-intro-rest>
         <span /><span /><span />
       </button>
 
@@ -296,12 +296,12 @@ export default function App() {
         </button>
       )}
 
-      <div className={menu-scrim } onClick={() => setMenuOpen(false)} aria-hidden="true" />
-      <aside id="side-menu" className={side-menu } aria-label="Меню">
+      <div className={`menu-scrim ${menuOpen ? 'open' : ''}`} onClick={() => setMenuOpen(false)} aria-hidden="true" />
+      <aside id="side-menu" className={`side-menu ${menuOpen ? 'open' : ''}`} aria-label="Меню">
         <div className="side-menu-inner">
           <p className="side-menu-brand">{t('home.menuBrand') || logoText}</p>
           <nav className="side-nav" aria-label="Разделы">
-            <button type="button" className={side-link } onClick={() => openSection('home')}>Главная</button>
+            <button type="button" className={`side-link ${section === 'home' ? 'active' : ''}`} onClick={() => openSection('home')}>Главная</button>
             <div className="side-group">
               <p className="side-group-title">{t('home.menuSeries')}</p>
               <button type="button" className={`side-link sub ${section === 'entities' ? 'active' : ''}`} onClick={() => openSection('entities')}>Сущности</button>
