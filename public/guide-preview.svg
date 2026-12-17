@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" fill="none">
+  <defs>
+    <linearGradient id="night" x1="24" y1="18" x2="602" y2="352" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#201014"/>
+      <stop offset="1" stop-color="#08090d"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0" cy="0" r="1" gradientTransform="matrix(160 0 0 130 432 154)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f43e63" stop-opacity=".32"/>
+      <stop offset="1" stop-color="#f43e63" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" stroke="#d7b8bf" stroke-opacity=".07"/>
+    </pattern>
+  </defs>
+  <path fill="url(#night)" d="M0 0h640v360H0z"/>
+  <path fill="url(#glow)" d="M0 0h640v360H0z"/>
+  <path fill="url(#grid)" d="M0 0h640v360H0z"/>
+  <path d="M82 220c60-54 78-14 129-53s67 15 116-17 86-5 132-42 63 12 103-21" stroke="#ff6682" stroke-opacity=".7" stroke-width="2" stroke-dasharray="5 9"/>
+  <path d="M146 240c45-30 70-26 101-64m130 13c23-20 51-35 86-47" stroke="#f1d8dc" stroke-opacity=".34" stroke-width="1"/>
+  <circle cx="82" cy="220" r="9" fill="#ff5274" fill-opacity=".18"/>
+  <circle cx="82" cy="220" r="4" fill="#ff6c86"/>
+  <circle cx="327" cy="150" r="12" fill="#ff5274" fill-opacity=".16"/>
+  <circle cx="327" cy="150" r="5" fill="#ffd2d9"/>
+  <circle cx="562" cy="87" r="10" fill="#ff5274" fill-opacity=".2"/>
+  <circle cx="562" cy="87" r="4" fill="#ff6c86"/>
+  <path d="M516 256h22v-52h15v52h19v-79h19v79h16v-36h17v36h20v73H516v-73Z" fill="#08090d" stroke="#c45c70" stroke-opacity=".45"/>
+  <path d="M0 311h640" stroke="#ff6682" stroke-opacity=".5"/>
+  <text x="28" y="42" fill="#f2dce0" font-family="monospace" font-size="12" letter-spacing="3">FIELD ARCHIVE / US ROUTE</text>
+  <text x="28" y="336" fill="#e9b9c3" font-family="monospace" font-size="10" letter-spacing="2">NOBLESSE · HUNTER'S ATLAS</text>
+</svg>

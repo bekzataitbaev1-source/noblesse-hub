@@ -31,7 +31,9 @@ export function AuthProvider({ children }) {
         return data;
       }
 
-      const { data: inserted } = await supabase.from('profiles').insert(base).select('*').single();
+      const insertableProfile = { ...base };
+      delete insertableProfile.username_changed;
+      const { data: inserted } = await supabase.from('profiles').insert(insertableProfile).select('*').single();
       if (inserted) {
         setProfile(inserted);
         return inserted;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AmbientBackground } from './AmbientBackground.jsx';
 import { NoblesseLogo } from './NoblesseLogo.jsx';
 import { InstagramCard } from './InstagramCard.jsx';
@@ -6,11 +6,17 @@ import { JohnDiary } from './JohnDiary.jsx';
 import { EntitiesSection } from './EntitiesSection.jsx';
 import { ArsenalSection } from './ArsenalSection.jsx';
 import { MusicSection } from './MusicSection.jsx';
+import { BouquetSection } from './BouquetSection.jsx';
+import { GuideSection } from './GuideSection.jsx';
+import { CreatorSection } from './CreatorSection.jsx';
+import { GamesSection } from './GamesSection.jsx';
 import { CommunitySection } from './CommunitySection.jsx';
 import { CookieBanner } from './CookieBanner.jsx';
 import { useAuth } from './context/AuthContext.jsx';
 import { useSiteContent } from './lib/useSiteContent.js';
 import { soundtrack } from './data/soundtrack.js';
+import { supabase } from './lib/supabase.js';
+import { cleanText, safePublicUrl } from './lib/contentValidation.js';
 import gsap from 'gsap';
 
 function renderLegalBody(text) {
@@ -75,7 +81,13 @@ function OwnerEditor({ t, content, save, saving, onClose }) {
   const onSave = async (e) => {
     e.preventDefault();
     setMsg(''); setErr('');
-    const { error } = await save(draft);
+    const cleaned = Object.fromEntries(Object.entries(draft).map(([key, value]) => [
+      key,
+      cleanText(value, key.endsWith('Body') ? 50000 : key.includes('Url') || key === 'brand.favicon' ? 2048 : 300),
+    ]));
+    cleaned['brand.favicon'] = safePublicUrl(cleaned['brand.favicon']) || '/favicon.svg';
+    cleaned['home.footerInstagramUrl'] = safePublicUrl(cleaned['home.footerInstagramUrl']) || 'https://instagram.com/7bakii';
+    const { error } = await save(cleaned);
     if (error) setErr(error.message || 'Не удалось сохранить.');
     else setMsg('Сохранено.');
   };
@@ -107,8 +119,8 @@ function OwnerEditor({ t, content, save, saving, onClose }) {
             <label className="owner-field" key={key}>
               <span>{label}</span>
               {kind === 'textarea'
-                ? <textarea value={draft[key] ?? ''} onChange={(e) => set(key, e.target.value)} rows={10} />
-                : <input value={draft[key] ?? ''} onChange={(e) => set(key, e.target.value)} />}
+                ? <textarea value={draft[key] ?? ''} onChange={(e) => set(key, e.target.value)} maxLength={key.endsWith('Body') ? 50000 : 300} rows={10} />
+                : <input value={draft[key] ?? ''} onChange={(e) => set(key, e.target.value)} maxLength={key.includes('Url') || key === 'brand.favicon' ? 2048 : 300} />}
             </label>
           ))}
           {err ? <p className="owner-error" role="status">{err}</p> : null}
@@ -150,6 +162,43 @@ export default function App() {
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(0.8);
   const [musicError, setMusicError] = useState('');
+  const [catalogMusic, setCatalogMusic] = useState([]);
+  const [musicCatalogAvailable, setMusicCatalogAvailable] = useState(false);
+  const musicTracksRef = useRef(soundtrack);
+  const startTrackRef = useRef(() => {});
+
+  const reloadMusicCatalog = async () => {
+    if (!supabase) { setCatalogMusic([]); setMusicCatalogAvailable(false); return; }
+    try {
+      const { data, error } = await supabase.from('music_items').select('id,slug,title,artist,note,status,tags,audio_url,cover_url,is_placeholder,sort_order').order('sort_order', { ascending: true });
+      if (error) throw error;
+      setCatalogMusic(data || []);
+      setMusicCatalogAvailable(true);
+    } catch {
+      setCatalogMusic([]);
+      setMusicCatalogAvailable(false);
+    }
+  };
+
+  useEffect(() => {
+    if (section === 'music') reloadMusicCatalog();
+  }, [section]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const tracks = useMemo(() => {
+    if (!musicCatalogAvailable) return soundtrack;
+    return catalogMusic.map((item) => ({
+      id: item.slug,
+      title: item.title,
+      artist: item.artist || 'Noblesse Studio',
+      note: item.note || '',
+      src: safePublicUrl(item.audio_url),
+      placeholder: !!item.is_placeholder,
+    }));
+  }, [catalogMusic, musicCatalogAvailable]);
+
+  musicTracksRef.current = tracks;
+
+  useEffect(() => { if (trackIndex >= tracks.length) setTrackIndex(0); }, [trackIndex, tracks.length]);
 
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') { setMenuOpen(false); setLegal(null); setCookieSettingsOpen(false); setOwnerEditorOpen(false); } };
@@ -209,7 +258,7 @@ export default function App() {
 
   const startTrack = (index) => {
     const audio = audioRef.current;
-    const track = soundtrack[index];
+    const track = tracks[index];
     if (!audio || !track?.src) {
       setPlaying(false);
       setMusicError('Трек недоступен.');
@@ -239,6 +288,7 @@ export default function App() {
       setPlaying(true);
     }
   };
+  startTrackRef.current = startTrack;
 
   useEffect(() => { if (audioRef.current) audioRef.current.volume = volume; }, [volume]);
   useEffect(() => {
@@ -247,8 +297,11 @@ export default function App() {
     const onTime = () => setCurrentTime(audio.currentTime || 0);
     const onMeta = () => { setDuration(audio.duration || 0); setMusicError(''); };
     const onEnd = () => {
-      const currentIndex = soundtrack.findIndex((track) => track.src === audio.getAttribute('src'));
-      startTrack((currentIndex + 1 + soundtrack.length) % soundtrack.length);
+      const currentTracks = musicTracksRef.current;
+      if (!currentTracks.length) { setPlaying(false); return; }
+      const currentIndex = currentTracks.findIndex((track) => track.src === audio.getAttribute('src'));
+      if (currentIndex < 0 || currentTracks[currentIndex]?.placeholder) { setPlaying(false); return; }
+      startTrackRef.current((currentIndex + 1) % currentTracks.length);
     };
     const onError = () => {
       setPlaying(false);
@@ -286,6 +339,7 @@ export default function App() {
   };
 
   const selectTrack = (index) => {
+    if (!tracks.length || index < 0 || index >= tracks.length) return;
     if (playing) startTrack(index);
     else {
       setTrackIndex(index);
@@ -306,19 +360,37 @@ export default function App() {
     audio.currentTime = Number(value);
     setCurrentTime(Number(value));
   };
-  const prevTrack = () => selectTrack((trackIndex - 1 + soundtrack.length) % soundtrack.length);
-  const nextTrack = () => selectTrack((trackIndex + 1) % soundtrack.length);
+  const prevTrack = () => { if (tracks.length) selectTrack((trackIndex - 1 + tracks.length) % tracks.length); };
+  const nextTrack = () => { if (tracks.length) selectTrack((trackIndex + 1) % tracks.length); };
 
   const openSection = (id) => {
     setSection(id);
     setMenuOpen(false);
+    if (id === 'home') {
+      if (window.location.hash) window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    } else {
+      window.location.hash = id;
+    }
     window.requestAnimationFrame(() => {
       if (id === 'home') { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
-      const map = { entities: 'entities', arsenal: 'arsenal', diary: 'diary', music: 'music', chat: 'chat', profile: 'profile' };
+      const map = { entities: 'entities', arsenal: 'arsenal', diary: 'diary', guide: 'guide', music: 'music', bouquet: 'bouquet', games: 'games', creator: 'creator', chat: 'chat', profile: 'profile', dm: 'dm', auth: 'auth' };
       const el = document.getElementById(map[id] || id);
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   };
+
+  useEffect(() => {
+    const allowed = new Set(['home', 'entities', 'arsenal', 'diary', 'guide', 'music', 'bouquet', 'games', 'creator', 'chat', 'profile', 'dm', 'auth']);
+    const applyHash = () => {
+      const rawHash = (window.location.hash || '').replace('#', '').trim().toLowerCase();
+      const rawPath = (window.location.pathname || '').replace(/^\/+|\/+$/g, '').trim().toLowerCase();
+      const raw = allowed.has(rawHash) ? rawHash : (allowed.has(rawPath) ? rawPath : '');
+      if (raw) setSection(raw);
+    };
+    applyHash();
+    window.addEventListener('hashchange', applyHash);
+    return () => window.removeEventListener('hashchange', applyHash);
+  }, []);
 
   const openDirectMessages = (targetId) => {
     setDmTargetId(targetId || null);
@@ -353,7 +425,14 @@ export default function App() {
               <button type="button" className={`side-link sub ${section === 'entities' ? 'active' : ''}`} onClick={() => openSection('entities')}>Сущности</button>
               <button type="button" className={`side-link sub ${section === 'arsenal' ? 'active' : ''}`} onClick={() => openSection('arsenal')}>Арсенал</button>
               <button type="button" className={`side-link sub ${section === 'diary' ? 'active' : ''}`} onClick={() => openSection('diary')}>Дневник Джона</button>
+            </div>
+            <div className="side-group">
+              <p className="side-group-title">Noblesse Studio</p>
+              <button type="button" className={`side-link sub ${section === 'guide' ? 'active' : ''}`} onClick={() => openSection('guide')}>Путеводитель</button>
               <button type="button" className={`side-link sub ${section === 'music' ? 'active' : ''}`} onClick={() => openSection('music')}>Музыка</button>
+              <button type="button" className={`side-link sub ${section === 'bouquet' ? 'active' : ''}`} onClick={() => openSection('bouquet')}>Букет</button>
+              <button type="button" className={`side-link sub ${section === 'games' ? 'active' : ''}`} onClick={() => openSection('games')}>Игры</button>
+              <button type="button" className={`side-link sub ${section === 'creator' ? 'active' : ''}`} onClick={() => openSection('creator')}>Создатель / Владелец</button>
             </div>
             <div className="side-group">
               <p className="side-group-title">{t('home.menuCommunity')}</p>
@@ -381,9 +460,16 @@ export default function App() {
         {section === 'entities' && <EntitiesSection />}
         {section === 'arsenal' && <ArsenalSection />}
         {section === 'diary' && <JohnDiary />}
+        {section === 'guide' && <GuideSection isOwner={isOwner} user={user} />}
+        {section === 'creator' && <CreatorSection isOwner={isOwner} onNavigate={openSection} />}
+        {section === 'games' && <GamesSection isOwner={isOwner} user={user} />}
         {section === 'music' && (
           <MusicSection
-            tracks={soundtrack}
+            tracks={tracks}
+            isOwner={isOwner}
+            user={user}
+            managedItems={catalogMusic}
+            onCatalogChanged={reloadMusicCatalog}
             trackIndex={trackIndex}
             playing={playing}
             currentTime={currentTime}
@@ -398,6 +484,8 @@ export default function App() {
             onVolume={setVolume}
           />
         )}
+
+        {section === 'bouquet' && <BouquetSection />}
         {(section === 'chat' || section === 'profile' || section === 'dm' || section === 'auth') && (
           <CommunitySection
             section={section}
@@ -406,6 +494,8 @@ export default function App() {
             onOpenDM={openDirectMessages}
             onOpenProfile={() => openSection('profile')}
             onOpenAuth={() => openSection('auth')}
+            onOpenTerms={() => setLegal('terms')}
+            onOpenPrivacy={() => setLegal('privacy')}
           />
         )}
 

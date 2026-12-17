@@ -1,22 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from './lib/supabase.js';
-import { fmtTime, safeFileName } from './lib/profile.js';
+import { fmtTime } from './lib/profile.js';
 import { useAuth } from './context/AuthContext.jsx';
+import { cleanText, safeFileExtension, safePublicUrl, validateUpload } from './lib/contentValidation.js';
 
 function Avatar({ url, name, size = 40 }) {
+  const safeUrl = safePublicUrl(url);
   return (
     <div className="av" style={{ width: size, height: size }}>
-      {url ? <img src={url} alt={name || ''} loading="lazy" /> : <span className="av-fallback" aria-hidden="true">{(name || '?').slice(0, 1).toUpperCase()}</span>}
+      {safeUrl ? <img src={safeUrl} alt={name || ''} loading="lazy" /> : <span className="av-fallback" aria-hidden="true">{(name || '?').slice(0, 1).toUpperCase()}</span>}
     </div>
   );
 }
 
-function Media({ url, type }) {
-  if (!url) return null;
-  if (type === 'image') return <a className="msg-media-link" href={url} target="_blank" rel="noreferrer noopener"><img className="msg-media img" src={url} alt="" loading="lazy" /></a>;
-  if (type === 'video') return <video className="msg-media video" src={url} controls preload="metadata" />;
-  if (type === 'audio') return <audio className="msg-media audio" src={url} controls preload="metadata" />;
-  return <a className="msg-media-link" href={url} target="_blank" rel="noreferrer noopener">Файл</a>;
+function Media({ url, type, unavailable = false }) {
+  const safeUrl = safePublicUrl(url);
+  if (!safeUrl) return unavailable ? <p className="msg-media-error">Вложение недоступно.</p> : null;
+  if (type === 'image') return <a className="msg-media-link" href={safeUrl} target="_blank" rel="noreferrer noopener"><img className="msg-media img" src={safeUrl} alt="" loading="lazy" /></a>;
+  if (type === 'video') return <video className="msg-media video" src={safeUrl} controls preload="metadata" />;
+  if (type === 'audio') return <audio className="msg-media audio" src={safeUrl} controls preload="metadata" />;
+  return <a className="msg-media-link" href={safeUrl} target="_blank" rel="noreferrer noopener">Файл</a>;
 }
 
 function GoogleIcon() {
@@ -49,9 +52,9 @@ function MailIcon() {
   );
 }
 
-export function CommunitySection({ section, dmTargetId, setDmTargetId, onOpenAuth }) {
+export function CommunitySection({ section, dmTargetId, setDmTargetId, onOpenAuth, onOpenTerms, onOpenPrivacy }) {
   const {
-    supabaseConfigured, user, profile, loading, error, setError,
+    supabaseConfigured, user, profile, loading, error, setError, isOwner,
     signInGoogle, signInGithub, signInWithEmail, signUpWithEmail,
     signOut, setProfile,
   } = useAuth();
@@ -64,6 +67,9 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId, onOpenAut
   const [password, setPassword] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
   const [authMsg, setAuthMsg] = useState('');
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
+  const [consentNotice, setConsentNotice] = useState('');
 
   const [forum, setForum] = useState([]);
   const [forumText, setForumText] = useState('');
@@ -109,7 +115,7 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId, onOpenAut
     if (!supabase || !id) return null;
     if (profilesMap[id]) return profilesMap[id];
     try {
-      const { data, error: profileError } = await supabase.from('profiles').select('*').eq('id', id).maybeSingle();
+      const { data, error: profileError } = await supabase.from('public_profiles').select('id,username,display_name,avatar_url,banner_url').eq('id', id).maybeSingle();
       if (profileError || !data) return null;
       upsertProfiles([data]);
       return data;
@@ -151,7 +157,7 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId, onOpenAut
     const otherIds = [...new Set(rows.map((r) => (r.user_a === user.id ? r.user_b : r.user_a)))];
     let others = [];
     if (otherIds.length) {
-      const { data: profs } = await supabase.from('profiles').select('*').in('id', otherIds);
+      const { data: profs } = await supabase.from('public_profiles').select('id,username,display_name,avatar_url,banner_url').in('id', otherIds);
       others = profs || [];
       upsertProfiles(others);
     }
@@ -164,6 +170,17 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId, onOpenAut
     return convs;
   };
 
+  const resolveDmMedia = async (messages) => Promise.all((messages || []).map(async (message) => {
+    if (!message.media_url || !supabase) return { ...message, display_media_url: '' };
+    if (/^https?:\/\//i.test(message.media_url)) return { ...message, display_media_url: message.media_url };
+    try {
+      const { data, error: signedError } = await supabase.storage.from('chat-media').createSignedUrl(message.media_url, 3600);
+      return { ...message, display_media_url: signedError ? '' : data?.signedUrl || '' };
+    } catch {
+      return { ...message, display_media_url: '' };
+    }
+  }));
+
   const loadDmMessages = async (convId) => {
     if (!supabase || !convId) return;
     const { data, error: err } = await supabase
@@ -173,7 +190,7 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId, onOpenAut
       .order('created_at', { ascending: true })
       .limit(200);
     if (err) { setError(err.message); return; }
-    setDmMessages(data || []);
+    setDmMessages(await resolveDmMedia(data || []));
   };
 
   useEffect(() => {
@@ -201,9 +218,9 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId, onOpenAut
     loadDmMessages(activeConv.id);
     const ch = supabase
       .channel(`dm_${activeConv.id}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'direct_messages', filter: `conversation_id=eq.${activeConv.id}` }, (payload) => {
-        const row = payload.new;
-        setDmMessages((prev) => (prev.some((m) => m.id === row.id) ? prev : [...prev, row]));
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'direct_messages', filter: `conversation_id=eq.${activeConv.id}` }, async (payload) => {
+        const [row] = await resolveDmMedia([payload.new]);
+        setDmMessages((prev) => (prev.some((message) => message.id === row.id) ? prev : [...prev, row]));
       })
       .subscribe();
     return () => { supabase.removeChannel(ch); };
@@ -239,7 +256,7 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId, onOpenAut
 
   const sendForum = async (e) => {
     e.preventDefault();
-    const text = forumText.trim();
+    const text = cleanText(forumText, 1000);
     if (!text || !supabase || !user) return;
     setForumBusy(true); setError('');
     const { error: err } = await supabase.from('forum_messages').insert({ user_id: user.id, body: text });
@@ -247,19 +264,17 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId, onOpenAut
     setForumBusy(false);
   };
 
-  const uploadChatMedia = async (file, kind) => {
-    const ext = (file.name || '').split('.').pop() || (kind === 'audio' ? 'webm' : 'bin');
-    const path = `${user.id}/${Date.now()}_${safeFileName(file.name || `${kind}.${ext}`)}`;
+  const uploadChatMedia = async (file, kind, conversationId) => {
+    const path = `${conversationId}/${user.id}/${kind}-${Date.now()}.${safeFileExtension(file)}`;
     const { error: upErr } = await supabase.storage.from('chat-media').upload(path, file, { upsert: false, contentType: file.type || undefined });
     if (upErr) throw upErr;
-    const { data } = supabase.storage.from('chat-media').getPublicUrl(path);
-    return data.publicUrl;
+    return path;
   };
 
   const sendDm = async (e) => {
     e?.preventDefault?.();
     if (!supabase || !user || !activeConv?.id) return;
-    const text = dmText.trim();
+    const text = cleanText(dmText, 2000);
     if (!text && !dmFile) return;
     setDmBusy(true); setError('');
     try {
@@ -267,7 +282,7 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId, onOpenAut
       let media_type = null;
       if (dmFile) {
         media_type = dmFile.type.startsWith('image/') ? 'image' : dmFile.type.startsWith('video/') ? 'video' : dmFile.type.startsWith('audio/') ? 'audio' : 'file';
-        media_url = await uploadChatMedia(dmFile, media_type);
+        media_url = await uploadChatMedia(dmFile, media_type, activeConv.id);
       }
       const { error: err } = await supabase.from('direct_messages').insert({
         conversation_id: activeConv.id,
@@ -302,8 +317,10 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId, onOpenAut
           const blob = new Blob(chunks, { type: mr.mimeType || 'audio/webm' });
           if (blob.size > 0) {
             const file = new File([blob], `voice-${Date.now()}.webm`, { type: blob.type || 'audio/webm' });
+            const validation = validateUpload(file, { kind: 'audio', maxBytes: 25 * 1024 * 1024 });
+            if (validation) throw new Error(validation);
             setDmBusy(true);
-            const media_url = await uploadChatMedia(file, 'audio');
+            const media_url = await uploadChatMedia(file, 'audio', activeConv.id);
             const { error: err } = await supabase.from('direct_messages').insert({
               conversation_id: activeConv.id,
               sender_id: user.id,
@@ -349,12 +366,13 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId, onOpenAut
 
   useEffect(() => () => { try { stopRecording(); } catch {} stopRecStream(); }, []); // eslint-disable-line
 
-  const pickFile = async (e, accept) => {
+  const pickFile = async (e, kind) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (accept === 'video' && !file.type.startsWith('video/')) return;
-    if (accept === 'image' && !file.type.startsWith('image/')) return;
+    const validation = validateUpload(file, { kind, maxBytes: kind === 'video' ? 50 * 1024 * 1024 : 15 * 1024 * 1024 });
+    if (validation) { setError(validation); return; }
+    setError('');
     setDmFile(file);
   };
 
@@ -363,10 +381,10 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId, onOpenAut
     if (!supabase || !user || !profile || profile.localOnly) return;
     setSavingProfile(true); setError(''); setProfileMsg('');
     try {
-      const patch = {
-        display_name: String(editName || '').trim().slice(0, 60) || profile.display_name,
-        username: String(editUsername || '').trim().slice(0, 24) || profile.username,
-      };
+      const displayName = cleanText(editName, 60) || profile.display_name;
+      const username = cleanText(editUsername, 24).toLowerCase() || profile.username;
+      if (!/^[a-z0-9_]{3,24}$/.test(username)) throw new Error('Логин: от 3 до 24 символов, только латиница, цифры и _.');
+      const patch = { display_name: displayName, username };
       const { data, error: err } = await supabase.from('profiles').update(patch).eq('id', user.id).select('*').single();
       if (err) throw err;
       setProfile(data);
@@ -379,11 +397,12 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId, onOpenAut
   };
 
   const uploadProfileImage = async (file, bucket, field) => {
-    if (!supabase || !user || !file || profile?.localOnly) return;
+    if (!isOwner || !supabase || !user || !file || profile?.localOnly) return;
+    const validation = validateUpload(file, { kind: 'image', maxBytes: 5 * 1024 * 1024 });
+    if (validation) { setError(validation); return; }
     setError(''); setProfileMsg('');
     try {
-      const ext = (file.name || 'jpg').split('.').pop() || 'jpg';
-      const path = `${user.id}/${field}-${Date.now()}.${ext}`;
+      const path = `${user.id}/${field}-${Date.now()}.${safeFileExtension(file)}`;
       const { error: upErr } = await supabase.storage.from(bucket).upload(path, file, { upsert: true, contentType: file.type || undefined });
       if (upErr) throw upErr;
       const { data } = supabase.storage.from(bucket).getPublicUrl(path);
@@ -396,9 +415,25 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId, onOpenAut
     }
   };
 
+  const checkLegalConsent = () => {
+    if (!acceptedTerms || !acceptedPrivacy) {
+      setConsentNotice('Перед входом примите Пользовательское соглашение и Политику конфиденциальности.');
+      return false;
+    }
+    setConsentNotice('');
+    return true;
+  };
+
+  const onProviderSignIn = async (signIn) => {
+    if (!checkLegalConsent()) return;
+    setAuthBusy(true);
+    try { await signIn(); } finally { setAuthBusy(false); }
+  };
+
   const onEmailAuth = async (e) => {
     e.preventDefault();
-    const em = email.trim();
+    if (!checkLegalConsent()) return;
+    const em = cleanText(email, 254).toLowerCase();
     const pw = password;
     if (!em || !pw) return;
     setAuthBusy(true); setAuthMsg(''); setError('');
@@ -438,12 +473,24 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId, onOpenAut
           <p className="panel-title">{authMode === 'signup' ? 'Регистрация' : 'Вход'}</p>
           <p className="panel-text">Войдите через Google, GitHub или email.</p>
 
+          <div className="auth-consents">
+            <div className="consent-row">
+              <label><input type="checkbox" aria-label="Согласие с Пользовательским соглашением" checked={acceptedTerms} onChange={(e) => { setAcceptedTerms(e.target.checked); setConsentNotice(''); }} /><span>Согласен с</span></label>
+              <button type="button" className="cookie-link" onClick={onOpenTerms}>Пользовательское соглашение</button>
+            </div>
+            <div className="consent-row">
+              <label><input type="checkbox" aria-label="Согласие с Политикой конфиденциальности" checked={acceptedPrivacy} onChange={(e) => { setAcceptedPrivacy(e.target.checked); setConsentNotice(''); }} /><span>Согласен с</span></label>
+              <button type="button" className="cookie-link" onClick={onOpenPrivacy}>Политику конфиденциальности</button>
+            </div>
+          </div>
+          {consentNotice ? <p className="consent-error" role="alert">{consentNotice}</p> : null}
+
           <div className="auth-providers">
-            <button type="button" className="auth-provider-btn" onClick={signInGoogle} disabled={authBusy || loading}>
+            <button type="button" className="auth-provider-btn" onClick={() => onProviderSignIn(signInGoogle)} disabled={authBusy || loading}>
               <GoogleIcon />
               <span>Продолжить с Google</span>
             </button>
-            <button type="button" className="auth-provider-btn" onClick={signInGithub} disabled={authBusy || loading}>
+            <button type="button" className="auth-provider-btn" onClick={() => onProviderSignIn(signInGithub)} disabled={authBusy || loading}>
               <GitHubIcon />
               <span>Продолжить с GitHub</span>
             </button>
@@ -454,11 +501,11 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId, onOpenAut
           <form className="auth-email-form" onSubmit={onEmailAuth}>
             <label className="owner-field">
               <span>Email</span>
-              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" maxLength={254} required />
             </label>
             <label className="owner-field">
               <span>Пароль</span>
-              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'} minLength={6} required />
+              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'} minLength={6} maxLength={128} required />
             </label>
             <button type="submit" className="ig-btn primary auth-submit" disabled={authBusy || loading}>
               <MailIcon />
@@ -569,7 +616,7 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId, onOpenAut
                         return (
                           <div className={`chat-msg dm-msg ${mine ? 'mine' : ''}`} key={m.id}>
                             {m.body ? <p className="chat-body">{m.body}</p> : null}
-                            <Media url={m.media_url} type={m.media_type} />
+                            <Media url={m.display_media_url} type={m.media_type} unavailable={!!m.media_url} />
                             <span className="chat-time">{fmtTime(m.created_at)}</span>
                           </div>
                         );
@@ -649,16 +696,18 @@ export function CommunitySection({ section, dmTargetId, setDmTargetId, onOpenAut
                 </div>
               </form>
 
-              <div className="profile-media-row">
-                <label className="ig-btn">
-                  Аватар
-                  <input type="file" accept="image/*" className="sr-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value=''; if (f) uploadProfileImage(f, 'avatars', 'avatar_url'); }} />
-                </label>
-                <label className="ig-btn">
-                  Баннер
-                  <input type="file" accept="image/*" className="sr-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value=''; if (f) uploadProfileImage(f, 'banners', 'banner_url'); }} />
-                </label>
-              </div>
+              {isOwner ? (
+                <div className="profile-media-row">
+                  <label className="ig-btn">
+                    Аватар
+                    <input type="file" accept="image/png,image/jpeg,image/webp,image/avif" className="sr-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value=''; if (f) uploadProfileImage(f, 'avatars', 'avatar_url'); }} />
+                  </label>
+                  <label className="ig-btn">
+                    Баннер
+                    <input type="file" accept="image/png,image/jpeg,image/webp,image/avif" className="sr-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value=''; if (f) uploadProfileImage(f, 'banners', 'banner_url'); }} />
+                  </label>
+                </div>
+              ) : null}
               {profileMsg ? <p className="panel-text">{profileMsg}</p> : null}
             </div>
             )
