@@ -675,15 +675,17 @@ export function BouquetSection() {
   const toggleSound = async () => {
     const audio = ensureAudioSrc();
     if (!audio) return;
-    if (!audio.paused) {
-      audio.pause();
+    if (audio.paused) {
+      try {
+        audio.muted = false;
+        setMuted(false);
+        await audio.play();
+      } catch (err) {
+        setAudioNote(err?.name === 'NotAllowedError' ? 'Tap again to allow sound.' : `Audio file missing. Copy MP3 to public/audio/${AUDIO_FILE}`);
+      }
       return;
     }
-    try {
-      await audio.play();
-    } catch (err) {
-      setAudioNote(err?.name === 'NotAllowedError' ? 'Tap again to allow sound.' : `Audio file missing. Copy MP3 to public/audio/${AUDIO_FILE}`);
-    }
+    setMuted((m) => !m);
   };
 
   return (
