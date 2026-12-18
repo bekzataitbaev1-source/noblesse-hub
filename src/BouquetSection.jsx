@@ -168,7 +168,7 @@ export function BouquetSection() {
       const rect = host.getBoundingClientRect();
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       const fit = Math.max(rect.width, rect.height * ASPECT);
-      W = fit * zoomRef.current;
+      W = fit * 0.95 * zoomRef.current;
       H = W / ASPECT;
       cw = W / COLS;
       lh = cw * 2;
