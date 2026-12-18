@@ -127,8 +127,15 @@ export function BouquetSection() {
   const handleZoom = () => {
     const next = !zoomed;
     setZoomed(next);
-    zoomRef.current = next ? 2.5 : 1;
-    requestAnimationFrame(() => resizeRef.current?.());
+    zoomRef.current = next ? 3 : 1;
+    resizeRef.current?.();
+  };
+
+  const openFullTab = () => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('bouquet', 'full');
+    url.hash = 'bouquet';
+    window.open(url.toString(), '_blank', 'noopener,noreferrer');
   };
 
   useEffect(() => {
@@ -142,6 +149,9 @@ export function BouquetSection() {
       typeof window !== 'undefined' &&
       window.matchMedia &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const fullMode =
+      new URLSearchParams(window.location.search).get('bouquet') === 'full';
+    if (fullMode) document.body.classList.add('bouquet-full-mode');
 
     const styles = new Array(32768);
     const isWide = (ch) => /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uff00-\uffef]/.test(ch);
@@ -173,7 +183,10 @@ export function BouquetSection() {
     const resize = () => {
       const rect = host.getBoundingClientRect();
       dpr = Math.min(window.devicePixelRatio || 1, 2);
-      W = Math.max(rect.width, rect.height * ASPECT) * zoomRef.current;
+      const fit = fullMode
+        ? Math.min(rect.width, rect.height * ASPECT)
+        : Math.max(rect.width, rect.height * ASPECT);
+      W = fit * zoomRef.current;
       H = W / ASPECT;
       cw = W / COLS;
       lh = cw * 2;
@@ -410,6 +423,7 @@ export function BouquetSection() {
       replayRef.current = null;
       window.removeEventListener('resize', resize);
       document.removeEventListener('visibilitychange', handleVisibility);
+      if (fullMode) document.body.classList.remove('bouquet-full-mode');
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     };
@@ -439,6 +453,9 @@ export function BouquetSection() {
         </button>
         <button type="button" className={`bouquet-btn ${zoomed ? 'is-active' : ''}`} onClick={handleZoom} title="Увеличить текст букета">
           {zoomed ? '− Свернуть' : '⛶ Приблизить'}
+        </button>
+        <button type="button" className="bouquet-btn" onClick={openFullTab} title="Открыть весь букет в отдельной вкладке">
+          ⧉ Весь цветок
         </button>
       </div>
 

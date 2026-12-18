@@ -1075,3 +1075,15 @@ iframe[title="Powered by Netlify"]{
   .bouquet-phrase{ font-size: clamp(18px, 6vw, 28px); }
   .bouquet-audio-error{ top:52px; right:10px; }
 }
+
+/* bouquet-only tab */
+body.bouquet-full-mode,
+body.bouquet-full-mode #root{ height:100dvh; overflow:hidden; }
+body.bouquet-full-mode .menu-toggle,
+body.bouquet-full-mode .menu-scrim,
+body.bouquet-full-mode .side-menu,
+body.bouquet-full-mode .owner-edit-btn,
+body.bouquet-full-mode .cookie-banner,
+body.bouquet-full-mode .site-footer{ display:none !important; }
+body.bouquet-full-mode .page{ width:100%; }
+body.bouquet-full-mode .bouquet-section{ width:100%; margin-left:0; }
