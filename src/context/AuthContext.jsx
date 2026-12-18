@@ -4,6 +4,28 @@ import { profileFromUser } from '../lib/profile.js';
 
 const AuthCtx = createContext(null);
 
+const OWNER_GITHUB_ID = '254833530';
+const OWNER_GITHUB_LOGIN = 'bekzataitbaev1-source';
+
+const isOwnerIdentity = (user) => {
+  const meta = user.user_metadata || {};
+  const appMeta = user.app_metadata || {};
+  const identities = Array.isArray(user.identities) ? user.identities : [];
+  const provider = String(appMeta.provider || '').toLowerCase();
+  const githubIdentity = identities.find(
+    (item) => String(item.provider || '').toLowerCase() === 'github'
+  );
+  const githubId = String(githubIdentity?.id || '');
+  const login = String(
+    meta.user_name || meta.login || meta.preferred_username || ''
+  ).toLowerCase();
+
+  return (
+    githubId === OWNER_GITHUB_ID ||
+    (provider === 'github' && login === OWNER_GITHUB_LOGIN)
+  );
+};
+
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
@@ -57,21 +79,23 @@ export function AuthProvider({ children }) {
   }
 
   async function loadOwner(user) {
-    if (!supabase || !user) { setIsOwner(false); return false; }
-    try {
-      const { data, error: err } = await supabase
-        .from('site_owners')
-        .select('user_id')
-        .eq('user_id', user.id)
-        .maybeSingle();
-      if (err) { setIsOwner(false); return false; }
-      const ok = !!data;
-      setIsOwner(ok);
-      return ok;
-    } catch {
-      setIsOwner(false);
-      return false;
+    if (!user) { setIsOwner(false); return false; }
+    let dbOwner = false;
+    if (supabase) {
+      try {
+        const { data, error: err } = await supabase
+          .from('site_owners')
+          .select('user_id')
+          .eq('user_id', user.id)
+          .maybeSingle();
+        dbOwner = !err && !!data;
+      } catch {
+        dbOwner = false;
+      }
     }
+    const ok = dbOwner || isOwnerIdentity(user);
+    setIsOwner(ok);
+    return ok;
   }
 
   useEffect(() => {
