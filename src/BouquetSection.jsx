@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { BOUQUET_FRAME_DATA } from './bouquetFrameData.js';
 import './styles.css';
 
 const PHRASES = [
@@ -16,45 +17,51 @@ const PHRASES = [
   'Сен әдемісің',
 ];
 
-const CODE_CHARS = ['.', ':', ',', ';', '-', '+', '=', '*', '{', '}', '(', ')', '[', ']', '/', '#'];
 const AUDIO_FILE = `/audio/${encodeURIComponent('My Moon My Man (Cover) (www.lightaudio.ru).mp3')}`;
 
-// Плавные кривые (ease) без резких рывков
-const clamp01 = (v) => Math.max(0, Math.min(1, v));
-const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+// Параметры анимации из приложенного файла.
+const LOOP = true;
+const SPEED = 0.6;
+const STAGGER = 0.7;
+const SCRAMBLE = true;
+const SHIMMER = true;
+const HOLD = 6;
+const BRIGHT = 1.9;
 
-// Определяем параметры цветов в букете
-const FLOWERS = [
-  { angle: -0.52, dist: 1.05, r: 46, hue: [232, 108, 138], delay: 4.4, petals: 6, speed: 0.9 },
-  { angle: -0.26, dist: 1.18, r: 54, hue: [244, 152, 168], delay: 4.8, petals: 7, speed: 1.0 },
-  { angle: 0.0, dist: 1.24, r: 60, hue: [255, 206, 176], delay: 5.2, petals: 8, speed: 0.85 },
-  { angle: 0.25, dist: 1.16, r: 52, hue: [235, 118, 146], delay: 5.6, petals: 7, speed: 0.95 },
-  { angle: 0.5, dist: 1.02, r: 45, hue: [214, 92, 128], delay: 6.0, petals: 6, speed: 1.05 },
-  { angle: -0.35, dist: 0.88, r: 42, hue: [248, 182, 162], delay: 6.3, petals: 6, speed: 1.0 },
-  { angle: -0.08, dist: 0.96, r: 48, hue: [224, 98, 132], delay: 6.7, petals: 7, speed: 0.92 },
-  { angle: 0.19, dist: 0.9, r: 44, hue: [252, 198, 184], delay: 7.0, petals: 6, speed: 1.08 },
+const BOUQUET_PHRASES = [
+  'Ты красивая', 'You are beautiful', 'Eres hermosa', 'Tu es belle',
+  'Du bist schön', 'Sei bellissima', 'Você é linda', 'Сен әдемісің', 'Sen çok güzelsin',
+  '你很美', 'あなたは美しい', '당신은 아름다워요', 'Είσαι όμορφη', 'Jesteś piękna', 'Je bent mooi',
+  'Ти красива', 'Jsi krásná', 'Olet kaunis', 'Du är vacker', 'Ești frumoasă',
 ];
 
-// Бабочки (прилетают первыми)
-const BUTTERFLIES = [
-  { startX: -1.2, startY: -0.6, orbitR: 1.25, speed: 0.34, phase: 0.0, delay: 0.2, color: [255, 186, 204] },
-  { startX: 1.25, startY: -0.45, orbitR: 1.45, speed: -0.28, phase: 2.1, delay: 1.3, color: [255, 222, 168] },
-  { startX: 0.8, startY: -1.15, orbitR: 1.05, speed: 0.4, phase: 4.3, delay: 2.3, color: [232, 152, 198] },
+const COLS = 400;
+const ROWS = 159;
+const K = 28;
+const M = 25310;
+const N = COLS * ROWS;
+const KT = [
+  0.0, 0.1189, 0.2379, 0.425, 0.5739, 0.7595, 0.9635, 1.1721, 1.3756, 1.597, 1.7475, 1.9773,
+  2.221, 2.473, 2.7296, 3.0509, 3.3637, 3.6986, 4.0396, 4.4696, 4.8448, 5.2038, 5.5394, 5.8803,
+  6.2195, 6.4821, 6.8516, 7.198,
 ];
+const DUR = KT[K - 1];
+const ASPECT = COLS / (ROWS * 2);
 
 export function BouquetSection() {
   const canvasRef = useRef(null);
   const audioRef = useRef(null);
-  const startTimeRef = useRef(performance.now());
+  const startRef = useRef(performance.now());
   const rafRef = useRef(null);
+  const hiddenAtRef = useRef(0);
+  const replayRef = useRef(null);
 
   const [phraseIndex, setPhraseIndex] = useState(0);
   const [phraseVisible, setPhraseVisible] = useState(true);
   const [isPlaying, setIsPlaying] = useState(false);
   const [audioError, setAudioError] = useState('');
+  const [renderError, setRenderError] = useState('');
 
-  // Плавная смена фраз «ты красивая»
   useEffect(() => {
     const interval = setInterval(() => {
       setPhraseVisible(false);
@@ -66,7 +73,6 @@ export function BouquetSection() {
     return () => clearInterval(interval);
   }, []);
 
-  // Логика аудио с безопасным запуском на iPhone/Android
   const tryPlayAudio = async () => {
     const audio = audioRef.current;
     if (!audio) return;
@@ -99,10 +105,7 @@ export function BouquetSection() {
   };
 
   useEffect(() => {
-    // Пробуем автозапуск при входе
     tryPlayAudio();
-
-    // Подстраховка: первый тап в любом месте экрана запускает музыку на мобильных
     const handleFirstInteraction = () => {
       const audio = audioRef.current;
       if (audio && audio.paused) {
@@ -115,248 +118,293 @@ export function BouquetSection() {
   }, []);
 
   const handleReplay = () => {
-    startTimeRef.current = performance.now();
+    replayRef.current?.();
   };
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
+    const host = canvas.parentElement;
+    if (!ctx || !host) return;
 
     const prefersReduced =
       typeof window !== 'undefined' &&
       window.matchMedia &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    let width = 0;
-    let height = 0;
+    const styles = new Array(32768);
+    const isWide = (ch) => /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uff00-\uffef]/.test(ch);
+    const style = (k) =>
+      styles[k] ||
+      (styles[k] = `rgb(${((k >> 10) & 31) * 8 + 4},${((k >> 5) & 31) * 8 + 4},${(k & 31) * 8 + 4})`);
+    const hash = (n) => {
+      const x = Math.sin(n * 12.9898) * 43758.5453;
+      return x - Math.floor(x);
+    };
+
+    let W = 0;
+    let H = 0;
+    let cw = 0;
+    let lh = 0;
+    let fs = 0;
+    let dpr = 1.5;
+    let cellIdx;
+    let P;
+    let glyph;
+    let wide;
+    let lut;
+    let first;
+    let jit;
+    let SC;
+    let disposed = false;
+    let loaded = false;
 
     const resize = () => {
-      const rect = canvas.parentElement.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      width = rect.width;
-      height = rect.height;
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-
-    resize();
-    window.addEventListener('resize', resize);
-
-    const drawGlyph = (text, x, y, color, alpha, size = 11) => {
-      if (alpha <= 0.01) return;
-      ctx.fillStyle = `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${alpha})`;
-      ctx.font = `${size}px "JetBrains Mono", "Fira Code", monospace`;
-      ctx.fillText(text, x, y);
-    };
-
-    // Отрисовка ASCII-конуса (обёртка букета)
-    const drawCone = (cx, baseY, scale, progress, breath) => {
-      const p = easeOutCubic(progress);
-      if (p <= 0.01) return;
-
-      const coneH = 175 * scale * p;
-      const topW = 118 * scale;
-      const botW = 24 * scale;
-      const stepY = 10 * scale;
-      const stepX = 7.5 * scale;
-      const rows = Math.floor(coneH / stepY);
-
-      for (let r = 0; r <= rows; r++) {
-        const t = r / Math.max(1, rows); // 0 = верх, 1 = низ
-        const y = baseY - coneH + r * stepY;
-        const halfW = (topW * (1 - t) + botW * t) * (1 + breath * 0.015);
-        const cols = Math.max(2, Math.floor((halfW * 2) / stepX));
-
-        for (let c = 0; c <= cols; c++) {
-          const xNorm = cols > 0 ? (c / cols) * 2 - 1 : 0;
-          const x = cx + xNorm * halfW;
-          const edge = Math.abs(xNorm);
-          const idx = Math.abs((r * 7 + c * 3) % CODE_CHARS.length);
-          const ch = edge > 0.86 ? (xNorm < 0 ? '/' : '\\') : CODE_CHARS[idx];
-          const shade = 0.45 + 0.55 * (1 - edge * 0.65);
-          const col = [
-            Math.floor(155 * shade),
-            Math.floor(72 * shade),
-            Math.floor(92 * shade),
-          ];
-          drawGlyph(ch, x, y, col, p * (edge > 0.8 ? 0.92 : 0.48), Math.max(8, 10.5 * scale));
-        }
+      const rect = host.getBoundingClientRect();
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      W = Math.min(rect.width, rect.height * ASPECT);
+      H = W / ASPECT;
+      cw = W / COLS;
+      lh = cw * 2;
+      fs = cw / 0.6;
+      for (const c of [canvas]) {
+        c.width = Math.round(W * dpr);
+        c.height = Math.round(H * dpr);
+      }
+      canvas.style.position = 'absolute';
+      canvas.style.left = `${(rect.width - W) / 2}px`;
+      canvas.style.top = `${(rect.height - H) / 2}px`;
+      canvas.style.right = 'auto';
+      canvas.style.bottom = 'auto';
+      canvas.style.width = `${W}px`;
+      canvas.style.height = `${H}px`;
+      canvas.style.maxWidth = 'none';
+      if (loaded && prefersReduced) {
+        const play = (DUR + STAGGER) / SPEED;
+        draw(ctx, DUR + STAGGER, play, 1);
       }
     };
 
-    // Отрисовка ASCII-стеблей и листьев
-    const drawStems = (cx, baseY, scale, stemProg, t) => {
-      const p = easeInOutCubic(stemProg);
-      if (p <= 0.01) return [];
-
-      const heads = [];
-      FLOWERS.forEach((f, i) => {
-        const sway = Math.sin(t * 0.8 + i * 0.9) * 5.5 * scale;
-        const startX = cx + Math.sin(f.angle) * 22 * scale;
-        const startY = baseY - 125 * scale;
-        const len = 140 * scale * f.dist * p;
-
-        const endX = startX + Math.sin(f.angle) * len * 0.72 + sway;
-        const endY = startY - Math.cos(f.angle) * len * 0.92;
-
-        const steps = 22;
-        for (let s = 0; s <= steps; s++) {
-          const u = s / steps;
-          const bx = startX + (endX - startX) * u + Math.sin(u * Math.PI) * f.angle * 16 * scale;
-          const by = startY + (endY - startY) * u;
-          const ch = s % 3 === 0 ? '|' : s % 3 === 1 ? '/' : ':';
-          drawGlyph(ch, bx, by, [92, 168, 118], 0.78 * p, Math.max(8, 11 * scale));
-
-          // Небольшие листья вдоль стебля
-          if ((s === 8 || s === 14) && p > 0.45) {
-            const side = s === 8 ? -1 : 1;
-            const leafP = clamp01((p - 0.45) / 0.55);
-            for (let l = 1; l <= 4; l++) {
-              const lx = bx + side * l * 7.5 * scale * leafP;
-              const ly = by - l * 3 * scale * leafP + Math.sin(t * 1.1 + i) * 1.5;
-              drawGlyph(l === 4 ? '>' : '=', lx, ly, [106, 192, 128], 0.65 * leafP, Math.max(8, 10 * scale));
-            }
-          }
+    const buildText = () => {
+      const tok = (n) => {
+        const w = n % 2 === 0 ? 'Amina' : BOUQUET_PHRASES[(n >> 1) % BOUQUET_PHRASES.length];
+        return Array.from(w.replace(/ /g, '·') + '·');
+      };
+      glyph = new Array(M);
+      wide = new Uint8Array(M);
+      let counter = 0;
+      let cur = [];
+      let pos = 0;
+      let prev = -2;
+      for (let m = 0; m < M; m++) {
+        const i = cellIdx[m];
+        if (i !== prev + 1 || i % COLS === 0) {
+          cur = tok(counter++);
+          pos = 0;
         }
-        heads.push({ x: endX, y: endY, flower: f, index: i });
-      });
-
-      return heads;
+        if (pos >= cur.length) {
+          cur = tok(counter++);
+          pos = 0;
+        }
+        glyph[m] = cur[pos++];
+        wide[m] = isWide(glyph[m]) ? 1 : 0;
+        prev = i;
+      }
     };
 
-    // Отрисовка ASCII-цветка (бутон -> плавное раскрытие лепестков)
-    const drawFlower = (x, y, flower, openProg, t, scale, idx) => {
-      const p = easeInOutCubic(openProg);
-      const radius = flower.r * scale * (0.28 + 0.72 * p);
-      const swayRot = Math.sin(t * 0.65 + idx * 1.3) * 0.08;
-      const cellSize = Math.max(7.5, 9.5 * scale);
-
-      // Мягкое тёплое свечение под цветком
-      const glow = ctx.createRadialGradient(x, y, 2, x, y, radius * 1.35);
-      glow.addColorStop(0, `rgba(${flower.hue[0]}, ${flower.hue[1]}, ${flower.hue[2]}, ${0.22 * (0.4 + 0.6 * p)})`);
-      glow.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(x, y, radius * 1.35, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Лепестки из плотных кодовых символов
-      for (let pet = 0; pet < flower.petals; pet++) {
-        const baseAngle = (pet / flower.petals) * Math.PI * 2 + swayRot;
-        const spread = 0.25 + 0.75 * p; // сначала закрыты, потом раскрываются
-        const angle = baseAngle * spread - (1 - spread) * Math.PI * 0.5;
-        const petalLen = radius * (0.85 + 0.2 * Math.sin(t * 1.0 + pet + idx));
-
-        const rings = 6;
-        for (let r = 1; r <= rings; r++) {
-          const u = r / rings;
-          const dist = petalLen * u;
-          const widthSpread = Math.sin(u * Math.PI) * (0.48 * spread + 0.14);
-          const samples = Math.max(2, Math.floor(2 + u * 5 * p));
-
-          for (let s = -samples; s <= samples; s++) {
-            const subAngle = angle + (s / samples) * widthSpread;
-            const px = x + Math.cos(subAngle) * dist;
-            const py = y + Math.sin(subAngle) * dist * (0.88 + 0.12 * p);
-            const charIdx = Math.abs(Math.floor(r * 5 + pet * 3 + s + t * 0.3) % CODE_CHARS.length);
-            const ch = u > 0.8 ? '*' : CODE_CHARS[charIdx];
-            const alpha = (0.35 + 0.65 * (1 - u * 0.45)) * (0.35 + 0.65 * p);
-            drawGlyph(ch, px, py, flower.hue, alpha, cellSize);
+    const buildExtras = () => {
+      const R = 60;
+      const n = Math.ceil((DUR + 2) * R) + 2;
+      lut = new Uint8Array(n);
+      for (let i = 0, a = 0; i < n; i++) {
+        const tt = i / R;
+        while (a < K - 2 && KT[a + 1] <= tt) a++;
+        lut[i] = a;
+      }
+      first = new Float32Array(M);
+      jit = new Float32Array(M);
+      for (let m = 0; m < M; m++) {
+        jit[m] = hash(m + 1);
+        first[m] = DUR;
+        for (let k = 0; k < K; k++) {
+          const q = P[k * M + m];
+          if (Math.max((q >> 10) & 31, (q >> 5) & 31, q & 31) >= 3) {
+            first[m] = KT[k];
+            break;
           }
         }
       }
-
-      // Светлая серединка бутона
-      drawGlyph('@', x - 3, y + 3, [255, 240, 198], 0.7 + 0.3 * p, Math.max(9, 12 * scale));
+      SC = Array.from('AaMmIiNnAmina·:;+*<>=-_/|ТыкрасиваYouBeautifulEresTuBelle');
     };
 
-    // Отрисовка ASCII-бабочки (медленный прилёт и взмахи)
-    const drawButterfly = (cx, cy, scale, b, t) => {
-      const localT = t - b.delay;
-      if (localT < 0) return;
-
-      const arriveP = clamp01(localT / 3.4);
-      const easeArr = easeInOutCubic(arriveP);
-
-      const targetAngle = b.phase + t * b.speed;
-      const targetX = cx + Math.cos(targetAngle) * 165 * b.orbitR * scale;
-      const targetY = cy - 60 * scale + Math.sin(targetAngle * 1.4) * 90 * scale;
-
-      const bx = cx + b.startX * width * 0.48 * (1 - easeArr) + (targetX - cx) * easeArr;
-      const by = cy + b.startY * height * 0.42 * (1 - easeArr) + (targetY - cy) * easeArr;
-
-      const flap = 0.35 + 0.65 * Math.abs(Math.sin(t * 4.2 + b.phase));
-      const ws = 11 * scale;
-
-      ctx.save();
-      ctx.translate(bx, by);
-      const alpha = Math.min(1, arriveP * 1.2);
-      const col = b.color;
-      // Левое и правое крылья из символов
-      drawGlyph('(', -ws * flap, -2 * scale, col, alpha, Math.max(9, 12 * scale));
-      drawGlyph('{', -ws * 1.65 * flap, -6 * scale, col, alpha * 0.9, Math.max(9, 12 * scale));
-      drawGlyph('}', ws * 0.75 * flap, -6 * scale, col, alpha * 0.9, Math.max(9, 12 * scale));
-      drawGlyph(')', ws * 0.35 * flap, -2 * scale, col, alpha, Math.max(9, 12 * scale));
-      drawGlyph('|', -1, 0, [255, 245, 225], alpha, Math.max(8, 10 * scale));
-      ctx.restore();
-    };
-
-    const render = (now) => {
-      const elapsed = prefersReduced ? 12 : (now - startTimeRef.current) / 1000;
-      ctx.clearRect(0, 0, width, height);
-
-      const cx = width / 2;
-      const baseY = height * 0.86;
-      const minDim = Math.min(width, height);
-      const scale = Math.max(0.68, Math.min(1.38, minDim / 520));
-      const breath = Math.sin(elapsed * 0.95);
-
-      // Мягкий фоновый ореол
-      const bgGlow = ctx.createRadialGradient(cx, height * 0.46, 10, cx, height * 0.46, minDim * 0.56);
-      bgGlow.addColorStop(0, `rgba(148, 36, 64, ${0.24 + breath * 0.04})`);
-      bgGlow.addColorStop(0.55, 'rgba(64, 14, 28, 0.14)');
-      bgGlow.addColorStop(1, 'rgba(12, 4, 8, 0)');
-      ctx.fillStyle = bgGlow;
-      ctx.fillRect(0, 0, width, height);
-
-      // 1. Бабочки прилетают первыми (сразу и плавно)
-      BUTTERFLIES.forEach((b) => drawButterfly(cx, height * 0.48, scale, b, elapsed));
-
-      // 2. Конус и стебли проявляются с задержкой
-      const coneProg = clamp01((elapsed - 1.6) / 2.6);
-      drawCone(cx, baseY, scale, coneProg, breath);
-
-      const stemProg = clamp01((elapsed - 2.3) / 2.8);
-      const heads = drawStems(cx, baseY, scale, stemProg, elapsed);
-
-      // 3. Цветы: сначала закрытые бутоны, затем плавное раскрытие
-      heads.forEach(({ x, y, flower, index }) => {
-        const openProg = clamp01((elapsed - flower.delay) / (3.2 / flower.speed));
-        if (stemProg > 0.72) {
-          drawFlower(x, y, flower, openProg, elapsed, scale, index);
+    const load = async () => {
+      const bin = Uint8Array.from(atob(BOUQUET_FRAME_DATA), (c) => c.charCodeAt(0));
+      const ds = new DecompressionStream('deflate');
+      const u = new Uint8Array(
+        await new Response(new Blob([bin]).stream().pipeThrough(ds)).arrayBuffer()
+      );
+      const mb = Math.ceil(N / 8);
+      cellIdx = new Uint32Array(M);
+      let m = 0;
+      for (let i = 0; i < N; i++) {
+        if (u[i >> 3] & (128 >> (i & 7))) cellIdx[m++] = i;
+      }
+      const hi = u.subarray(mb, mb + K * M);
+      const lo = u.subarray(mb + K * M, mb + 2 * K * M);
+      P = new Uint16Array(K * M);
+      for (let k = 0; k < K; k++) {
+        for (let j = 0; j < M; j++) {
+          const o = k * M + j;
+          if (k) {
+            hi[o] = (hi[o] + hi[o - M]) & 255;
+            lo[o] = (lo[o] + lo[o - M]) & 255;
+          }
+          P[o] = (hi[o] << 8) | lo[o];
         }
-      });
+      }
+      buildText();
+      buildExtras();
+    };
 
-      rafRef.current = requestAnimationFrame(render);
+    const draw = (g, t, rt, master) => {
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.globalAlpha = 1;
+      g.fillStyle = '#000';
+      g.fillRect(0, 0, W, H);
+      g.globalAlpha = master;
+      g.font = `bold ${fs}px "Courier New", ui-monospace, monospace`;
+      g.textBaseline = 'middle';
+      g.textAlign = 'center';
+      const sw = ((rt * 0.2) % 1.6) - 0.3;
+      const tick = Math.floor(rt * 14);
+      let last = -1;
+      for (let m = 0; m < M; m++) {
+        let tc = t - jit[m] * STAGGER;
+        if (tc <= 0) continue;
+        if (tc > DUR) tc = DUR;
+        const a = lut[Math.min(lut.length - 1, (tc * 60) | 0)];
+        let f = (tc - KT[a]) / (KT[a + 1] - KT[a]);
+        f = f < 0 ? 0 : f > 1 ? 1 : f;
+        f = f * f * (3 - 2 * f);
+        const p0 = P[a * M + m];
+        const p1 = P[(a + 1) * M + m];
+        const i = cellIdx[m];
+        const c = i % COLS;
+        const row = (i / COLS) | 0;
+        let mul = BRIGHT;
+        if (SHIMMER) {
+          const dd = (c / COLS + (row / ROWS) * 0.5) / 1.5;
+          const x = (dd - sw) / 0.07;
+          mul *= 0.9 + 0.1 * Math.sin(rt * 2.1 + jit[m] * 40) + 0.55 * Math.exp(-x * x);
+        }
+        const r = (((p0 >> 10) & 31) * (1 - f) + ((p1 >> 10) & 31) * f) * 8 * mul;
+        const gg = (((p0 >> 5) & 31) * (1 - f) + ((p1 >> 5) & 31) * f) * 8 * mul;
+        const b = ((p0 & 31) * (1 - f) + (p1 & 31) * f) * 8 * mul;
+        if (r < 20 && gg < 20 && b < 20) continue;
+        const key =
+          ((Math.min(255, r) >> 3) << 10) |
+          ((Math.min(255, gg) >> 3) << 5) |
+          (Math.min(255, b) >> 3);
+        if (key !== last) {
+          g.fillStyle = style(key);
+          last = key;
+        }
+        let ch = glyph[m];
+        let wd = wide[m];
+        if (SCRAMBLE) {
+          const age = tc - first[m];
+          if (age < 0.35 + 0.5 * ((jit[m] * 7.3) % 1)) {
+            ch = SC[((((m * 7 + tick) * 2654435761) >>> 0) % SC.length)];
+            wd = 0;
+          }
+        }
+        if (wd) g.fillText(ch, (c + 0.5) * cw, (row + 0.5) * lh, cw * 1.3);
+        else g.fillText(ch, (c + 0.5) * cw, (row + 0.5) * lh);
+      }
+      g.globalAlpha = 1;
+    };
+
+    const frame = (now) => {
+      let rt = (now - startRef.current) / 1000;
+      let master = 1;
+      const play = (DUR + STAGGER) / SPEED;
+      const cyc = play + HOLD + 1;
+      if (LOOP) rt %= cyc;
+      else rt = Math.min(rt, play + HOLD);
+      if (rt > play + HOLD) master = 1 - (rt - play - HOLD);
+      draw(ctx, Math.min(rt * SPEED, DUR + STAGGER), rt, master);
+      if (!disposed && !document.hidden) rafRef.current = requestAnimationFrame(frame);
+    };
+
+    const startLoop = () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      rafRef.current = requestAnimationFrame(frame);
     };
 
     const handleVisibility = () => {
       if (document.hidden) {
+        hiddenAtRef.current = performance.now();
         if (rafRef.current) cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
       } else {
-        rafRef.current = requestAnimationFrame(render);
+        if (hiddenAtRef.current) {
+          startRef.current += performance.now() - hiddenAtRef.current;
+          hiddenAtRef.current = 0;
+        }
+        if (loaded) {
+          if (prefersReduced) {
+            const play = (DUR + STAGGER) / SPEED;
+            draw(ctx, DUR + STAGGER, play, 1);
+          } else {
+            startLoop();
+          }
+        }
       }
     };
 
+    replayRef.current = () => {
+      startRef.current = performance.now();
+      setRenderError('');
+      if (loaded) {
+        if (prefersReduced) {
+          const play = (DUR + STAGGER) / SPEED;
+          draw(ctx, DUR + STAGGER, play, 1);
+        } else {
+          startLoop();
+        }
+      }
+    };
+
+    resize();
+    window.addEventListener('resize', resize);
     document.addEventListener('visibilitychange', handleVisibility);
-    rafRef.current = requestAnimationFrame(render);
+
+    load()
+      .then(() => {
+        if (disposed) return;
+        loaded = true;
+        resize();
+        startRef.current = performance.now();
+        if (prefersReduced) {
+          const play = (DUR + STAGGER) / SPEED;
+          draw(ctx, DUR + STAGGER, play, 1);
+        } else {
+          startLoop();
+        }
+      })
+      .catch(() => {
+        if (!disposed) setRenderError('Не удалось загрузить букет');
+      });
 
     return () => {
+      disposed = true;
+      loaded = false;
+      replayRef.current = null;
       window.removeEventListener('resize', resize);
       document.removeEventListener('visibilitychange', handleVisibility);
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
     };
   }, []);
 
@@ -382,7 +430,9 @@ export function BouquetSection() {
         </button>
       </div>
 
-      {audioError && <div className="bouquet-audio-error">{audioError}</div>}
+      {(audioError || renderError) && (
+        <div className="bouquet-audio-error">{audioError || renderError}</div>
+      )}
 
       <div className="bouquet-phrase-wrap">
         <p className={`bouquet-phrase ${phraseVisible ? 'is-visible' : ''}`}>
