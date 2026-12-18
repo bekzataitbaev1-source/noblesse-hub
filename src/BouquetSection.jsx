@@ -122,7 +122,7 @@ export function BouquetSection() {
   const handleZoom = () => {
     const next = !zoomed;
     setZoomed(next);
-    zoomRef.current = next ? 3 : 1;
+    zoomRef.current = next ? 2 : 1;
     resizeRef.current?.();
   };
 
@@ -167,7 +167,7 @@ export function BouquetSection() {
     const resize = () => {
       const rect = host.getBoundingClientRect();
       dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const fit = Math.min(rect.width, rect.height * ASPECT);
+      const fit = Math.max(rect.width, rect.height * ASPECT);
       W = fit * zoomRef.current;
       H = W / ASPECT;
       cw = W / COLS;
