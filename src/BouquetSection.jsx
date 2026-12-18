@@ -55,7 +55,10 @@ export function BouquetSection() {
   const rafRef = useRef(null);
   const hiddenAtRef = useRef(0);
   const replayRef = useRef(null);
+  const resizeRef = useRef(null);
+  const zoomRef = useRef(1);
 
+  const [zoomed, setZoomed] = useState(false);
   const [phraseIndex, setPhraseIndex] = useState(0);
   const [phraseVisible, setPhraseVisible] = useState(true);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -121,6 +124,13 @@ export function BouquetSection() {
     replayRef.current?.();
   };
 
+  const handleZoom = () => {
+    const next = !zoomed;
+    setZoomed(next);
+    zoomRef.current = next ? 2.5 : 1;
+    requestAnimationFrame(() => resizeRef.current?.());
+  };
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -148,7 +158,7 @@ export function BouquetSection() {
     let cw = 0;
     let lh = 0;
     let fs = 0;
-    let dpr = 1.5;
+    let dpr = 2;
     let cellIdx;
     let P;
     let glyph;
@@ -162,24 +172,18 @@ export function BouquetSection() {
 
     const resize = () => {
       const rect = host.getBoundingClientRect();
-      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      W = Math.min(rect.width, rect.height * ASPECT);
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = Math.max(rect.width, rect.height * ASPECT) * zoomRef.current;
       H = W / ASPECT;
       cw = W / COLS;
       lh = cw * 2;
       fs = cw / 0.6;
-      for (const c of [canvas]) {
-        c.width = Math.round(W * dpr);
-        c.height = Math.round(H * dpr);
-      }
-      canvas.style.position = 'absolute';
-      canvas.style.left = `${(rect.width - W) / 2}px`;
-      canvas.style.top = `${(rect.height - H) / 2}px`;
-      canvas.style.right = 'auto';
-      canvas.style.bottom = 'auto';
+      canvas.width = Math.round(W * dpr);
+      canvas.height = Math.round(H * dpr);
       canvas.style.width = `${W}px`;
       canvas.style.height = `${H}px`;
-      canvas.style.maxWidth = 'none';
+      host.scrollLeft = Math.max(0, (W - rect.width) / 2);
+      host.scrollTop = Math.max(0, (H - rect.height) / 2);
       if (loaded && prefersReduced) {
         const play = (DUR + STAGGER) / SPEED;
         draw(ctx, DUR + STAGGER, play, 1);
@@ -363,6 +367,8 @@ export function BouquetSection() {
       }
     };
 
+    resizeRef.current = resize;
+
     replayRef.current = () => {
       startRef.current = performance.now();
       setRenderError('');
@@ -400,6 +406,7 @@ export function BouquetSection() {
     return () => {
       disposed = true;
       loaded = false;
+      resizeRef.current = null;
       replayRef.current = null;
       window.removeEventListener('resize', resize);
       document.removeEventListener('visibilitychange', handleVisibility);
@@ -419,7 +426,9 @@ export function BouquetSection() {
         onError={() => setAudioError('Аудиофайл не найден')}
       />
 
-      <canvas ref={canvasRef} className="bouquet-canvas" />
+      <div className="bouquet-stage">
+        <canvas ref={canvasRef} className="bouquet-canvas" />
+      </div>
 
       <div className="bouquet-controls">
         <button type="button" className="bouquet-btn" onClick={handleReplay} title="Повторить анимацию">
@@ -427,6 +436,9 @@ export function BouquetSection() {
         </button>
         <button type="button" className="bouquet-btn" onClick={toggleAudio} title="Звук">
           {isPlaying ? '🔊 Звук вкл' : '🔇 Включить звук'}
+        </button>
+        <button type="button" className={`bouquet-btn ${zoomed ? 'is-active' : ''}`} onClick={handleZoom} title="Увеличить текст букета">
+          {zoomed ? '− Свернуть' : '⛶ Приблизить'}
         </button>
       </div>
 
