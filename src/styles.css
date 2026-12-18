@@ -999,7 +999,19 @@ iframe[title="Powered by Netlify"]{
   right:14px;
   z-index:10;
   display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  flex-wrap:wrap;
   gap:8px;
+  max-width:calc(100vw - 28px);
+}
+.bouquet-scale{
+  min-width:48px;
+  color:#f2e8ea;
+  font-family:var(--mono);
+  font-size:12px;
+  text-align:center;
+  text-shadow:0 2px 8px rgba(0,0,0,0.6);
 }
 .bouquet-btn{
   background: rgba(20, 7, 11, 0.62);

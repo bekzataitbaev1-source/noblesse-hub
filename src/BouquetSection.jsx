@@ -57,10 +57,12 @@ export function BouquetSection() {
   const replayRef = useRef(null);
   const resizeRef = useRef(null);
   const zoomRef = useRef(1);
+  const scaleRef = useRef(0.9025);
   const startedRef = useRef(false);
 
   const [started, setStarted] = useState(false);
   const [zoomed, setZoomed] = useState(false);
+  const [scale, setScale] = useState(0.9025);
   const [phraseIndex, setPhraseIndex] = useState(0);
   const [phraseVisible, setPhraseVisible] = useState(true);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -126,6 +128,16 @@ export function BouquetSection() {
     resizeRef.current?.();
   };
 
+  const changeScale = (delta) => {
+    const next = Math.min(
+      1.4,
+      Math.max(0.6, Math.round((scaleRef.current + delta) * 1000) / 1000)
+    );
+    scaleRef.current = next;
+    setScale(next);
+    resizeRef.current?.();
+  };
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -168,7 +180,7 @@ export function BouquetSection() {
       const rect = host.getBoundingClientRect();
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       const fit = Math.max(rect.width, rect.height * ASPECT);
-      W = fit * 0.9025 * zoomRef.current;
+      W = fit * scaleRef.current * zoomRef.current;
       H = W / ASPECT;
       cw = W / COLS;
       lh = cw * 2;
@@ -446,6 +458,13 @@ export function BouquetSection() {
           </button>
           <button type="button" className={`bouquet-btn ${zoomed ? 'is-active' : ''}`} onClick={handleZoom} title="Увеличить текст букета">
             {zoomed ? '− Свернуть' : '⛶ Приблизить'}
+          </button>
+          <button type="button" className="bouquet-btn" onClick={() => changeScale(-0.05)} title="Уменьшить размер букета">
+            − Размер
+          </button>
+          <span className="bouquet-scale">{Math.round(scale * 100)}%</span>
+          <button type="button" className="bouquet-btn" onClick={() => changeScale(0.05)} title="Увеличить размер букета">
+            + Размер
           </button>
         </div>
       )}
