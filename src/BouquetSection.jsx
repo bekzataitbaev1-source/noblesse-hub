@@ -19,10 +19,6 @@ const PHRASES = [
 
 const AUDIO_FILE = `/audio/${encodeURIComponent('My Moon My Man (Cover) (www.lightaudio.ru).mp3')}`;
 
-const isFullBouquetTab = () =>
-  typeof window !== 'undefined' &&
-  new URLSearchParams(window.location.search).get('bouquet') === 'full';
-
 // Параметры анимации из приложенного файла.
 const LOOP = true;
 const SPEED = 0.6;
@@ -61,9 +57,10 @@ export function BouquetSection() {
   const replayRef = useRef(null);
   const resizeRef = useRef(null);
   const zoomRef = useRef(1);
+  const startedRef = useRef(false);
 
+  const [started, setStarted] = useState(false);
   const [zoomed, setZoomed] = useState(false);
-  const [isFullTab] = useState(isFullBouquetTab);
   const [phraseIndex, setPhraseIndex] = useState(0);
   const [phraseVisible, setPhraseVisible] = useState(true);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -81,15 +78,21 @@ export function BouquetSection() {
     return () => clearInterval(interval);
   }, []);
 
-  const tryPlayAudio = async () => {
+  const handleStart = async () => {
     const audio = audioRef.current;
+    startedRef.current = true;
+    setStarted(true);
+    replayRef.current?.();
+
     if (!audio) return;
+    const attempt = audio.play();
     try {
+      await attempt;
       setAudioError('');
-      await audio.play();
       setIsPlaying(true);
     } catch {
       setIsPlaying(false);
+      setAudioError('Разрешите воспроизведение звука в браузере');
     }
   };
 
@@ -112,19 +115,6 @@ export function BouquetSection() {
     }
   };
 
-  useEffect(() => {
-    tryPlayAudio();
-    const handleFirstInteraction = () => {
-      const audio = audioRef.current;
-      if (audio && audio.paused) {
-        tryPlayAudio();
-      }
-      window.removeEventListener('pointerdown', handleFirstInteraction);
-    };
-    window.addEventListener('pointerdown', handleFirstInteraction, { once: true });
-    return () => window.removeEventListener('pointerdown', handleFirstInteraction);
-  }, []);
-
   const handleReplay = () => {
     replayRef.current?.();
   };
@@ -134,23 +124,6 @@ export function BouquetSection() {
     setZoomed(next);
     zoomRef.current = next ? 3 : 1;
     resizeRef.current?.();
-  };
-
-  const openFullTab = () => {
-    const url = new URL(window.location.href);
-    const basePath = url.pathname.replace(/\/+$/, '');
-    if (!basePath.endsWith('/bouquet')) url.pathname = `${basePath}/bouquet`;
-    url.searchParams.set('bouquet', 'full');
-    url.hash = 'bouquet';
-    const next = window.open(url.toString(), '_blank');
-    if (next) next.opener = null;
-  };
-
-  const handleExit = () => {
-    const url = new URL(window.location.href);
-    url.searchParams.delete('bouquet');
-    url.hash = 'bouquet';
-    window.location.assign(url.toString());
   };
 
   useEffect(() => {
@@ -164,12 +137,6 @@ export function BouquetSection() {
       typeof window !== 'undefined' &&
       window.matchMedia &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const fullMode = isFullBouquetTab();
-    if (fullMode) {
-      document.body.classList.add('bouquet-full-mode');
-      if (window.location.hash !== '#bouquet') window.location.hash = 'bouquet';
-    }
-
     const styles = new Array(32768);
     const isWide = (ch) => /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uff00-\uffef]/.test(ch);
     const style = (k) =>
@@ -200,9 +167,7 @@ export function BouquetSection() {
     const resize = () => {
       const rect = host.getBoundingClientRect();
       dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const fit = fullMode
-        ? Math.min(rect.width, rect.height * ASPECT)
-        : Math.max(rect.width, rect.height * ASPECT);
+      const fit = Math.min(rect.width, rect.height * ASPECT);
       W = fit * zoomRef.current;
       H = W / ASPECT;
       cw = W / COLS;
@@ -386,7 +351,7 @@ export function BouquetSection() {
           startRef.current += performance.now() - hiddenAtRef.current;
           hiddenAtRef.current = 0;
         }
-        if (loaded) {
+        if (loaded && startedRef.current) {
           if (prefersReduced) {
             const play = (DUR + STAGGER) / SPEED;
             draw(ctx, DUR + STAGGER, play, 1);
@@ -402,7 +367,7 @@ export function BouquetSection() {
     replayRef.current = () => {
       startRef.current = performance.now();
       setRenderError('');
-      if (loaded) {
+      if (loaded && startedRef.current) {
         if (prefersReduced) {
           const play = (DUR + STAGGER) / SPEED;
           draw(ctx, DUR + STAGGER, play, 1);
@@ -421,12 +386,14 @@ export function BouquetSection() {
         if (disposed) return;
         loaded = true;
         resize();
-        startRef.current = performance.now();
-        if (prefersReduced) {
-          const play = (DUR + STAGGER) / SPEED;
-          draw(ctx, DUR + STAGGER, play, 1);
-        } else {
-          startLoop();
+        if (startedRef.current) {
+          startRef.current = performance.now();
+          if (prefersReduced) {
+            const play = (DUR + STAGGER) / SPEED;
+            draw(ctx, DUR + STAGGER, play, 1);
+          } else {
+            startLoop();
+          }
         }
       })
       .catch(() => {
@@ -440,7 +407,6 @@ export function BouquetSection() {
       replayRef.current = null;
       window.removeEventListener('resize', resize);
       document.removeEventListener('visibilitychange', handleVisibility);
-      if (fullMode) document.body.classList.remove('bouquet-full-mode');
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     };
@@ -461,35 +427,40 @@ export function BouquetSection() {
         <canvas ref={canvasRef} className="bouquet-canvas" />
       </div>
 
-      <div className="bouquet-controls">
-        <button type="button" className="bouquet-btn" onClick={handleReplay} title="Повторить анимацию">
-          ↻ Replay
-        </button>
-        <button type="button" className="bouquet-btn" onClick={toggleAudio} title="Звук">
-          {isPlaying ? '🔊 Звук вкл' : '🔇 Включить звук'}
-        </button>
-        <button type="button" className={`bouquet-btn ${zoomed ? 'is-active' : ''}`} onClick={handleZoom} title="Увеличить текст букета">
-          {zoomed ? '− Свернуть' : '⛶ Приблизить'}
-        </button>
-        <button type="button" className="bouquet-btn" onClick={openFullTab} title="Открыть весь букет в отдельной вкладке">
-          ⧉ Весь цветок
-        </button>
-        {isFullTab && (
-          <button type="button" className="bouquet-btn" onClick={handleExit} title="Выйти из отдельной вкладки">
-            × Выйти
+      {!started && (
+        <div className="bouquet-start">
+          <button type="button" className="bouquet-start-btn" onClick={handleStart}>
+            ▶ Начать
           </button>
-        )}
-      </div>
+          <p className="bouquet-start-hint">Нажмите, чтобы включить музыку и открыть букет</p>
+        </div>
+      )}
 
-      {(audioError || renderError) && (
+      {started && (
+        <div className="bouquet-controls">
+          <button type="button" className="bouquet-btn" onClick={handleReplay} title="Повторить анимацию">
+            ↻ Replay
+          </button>
+          <button type="button" className="bouquet-btn" onClick={toggleAudio} title="Звук">
+            {isPlaying ? '🔊 Звук вкл' : '🔇 Включить звук'}
+          </button>
+          <button type="button" className={`bouquet-btn ${zoomed ? 'is-active' : ''}`} onClick={handleZoom} title="Увеличить текст букета">
+            {zoomed ? '− Свернуть' : '⛶ Приблизить'}
+          </button>
+        </div>
+      )}
+
+      {started && (audioError || renderError) && (
         <div className="bouquet-audio-error">{audioError || renderError}</div>
       )}
 
-      <div className="bouquet-phrase-wrap">
-        <p className={`bouquet-phrase ${phraseVisible ? 'is-visible' : ''}`}>
-          {PHRASES[phraseIndex]}
-        </p>
-      </div>
+      {started && (
+        <div className="bouquet-phrase-wrap">
+          <p className={`bouquet-phrase ${phraseVisible ? 'is-visible' : ''}`}>
+            {PHRASES[phraseIndex]}
+          </p>
+        </div>
+      )}
     </section>
   );
 }
