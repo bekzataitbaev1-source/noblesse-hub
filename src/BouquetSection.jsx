@@ -19,6 +19,10 @@ const PHRASES = [
 
 const AUDIO_FILE = `/audio/${encodeURIComponent('My Moon My Man (Cover) (www.lightaudio.ru).mp3')}`;
 
+const isFullBouquetTab = () =>
+  typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('bouquet') === 'full';
+
 // Параметры анимации из приложенного файла.
 const LOOP = true;
 const SPEED = 0.6;
@@ -59,6 +63,7 @@ export function BouquetSection() {
   const zoomRef = useRef(1);
 
   const [zoomed, setZoomed] = useState(false);
+  const [isFullTab] = useState(isFullBouquetTab);
   const [phraseIndex, setPhraseIndex] = useState(0);
   const [phraseVisible, setPhraseVisible] = useState(true);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -133,9 +138,19 @@ export function BouquetSection() {
 
   const openFullTab = () => {
     const url = new URL(window.location.href);
+    const basePath = url.pathname.replace(/\/+$/, '');
+    if (!basePath.endsWith('/bouquet')) url.pathname = `${basePath}/bouquet`;
     url.searchParams.set('bouquet', 'full');
     url.hash = 'bouquet';
-    window.open(url.toString(), '_blank', 'noopener,noreferrer');
+    const next = window.open(url.toString(), '_blank');
+    if (next) next.opener = null;
+  };
+
+  const handleExit = () => {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('bouquet');
+    url.hash = 'bouquet';
+    window.location.assign(url.toString());
   };
 
   useEffect(() => {
@@ -149,9 +164,11 @@ export function BouquetSection() {
       typeof window !== 'undefined' &&
       window.matchMedia &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const fullMode =
-      new URLSearchParams(window.location.search).get('bouquet') === 'full';
-    if (fullMode) document.body.classList.add('bouquet-full-mode');
+    const fullMode = isFullBouquetTab();
+    if (fullMode) {
+      document.body.classList.add('bouquet-full-mode');
+      if (window.location.hash !== '#bouquet') window.location.hash = 'bouquet';
+    }
 
     const styles = new Array(32768);
     const isWide = (ch) => /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uff00-\uffef]/.test(ch);
@@ -457,6 +474,11 @@ export function BouquetSection() {
         <button type="button" className="bouquet-btn" onClick={openFullTab} title="Открыть весь букет в отдельной вкладке">
           ⧉ Весь цветок
         </button>
+        {isFullTab && (
+          <button type="button" className="bouquet-btn" onClick={handleExit} title="Выйти из отдельной вкладки">
+            × Выйти
+          </button>
+        )}
       </div>
 
       {(audioError || renderError) && (
