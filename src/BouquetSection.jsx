@@ -56,16 +56,13 @@ export function BouquetSection() {
   const hiddenAtRef = useRef(0);
   const replayRef = useRef(null);
   const resizeRef = useRef(null);
-  const zoomRef = useRef(1);
   const scaleRef = useRef(0.9025);
   const startedRef = useRef(false);
 
   const [started, setStarted] = useState(false);
-  const [zoomed, setZoomed] = useState(false);
   const [scale, setScale] = useState(0.9025);
   const [phraseIndex, setPhraseIndex] = useState(0);
   const [phraseVisible, setPhraseVisible] = useState(true);
-  const [isPlaying, setIsPlaying] = useState(false);
   const [audioError, setAudioError] = useState('');
   const [renderError, setRenderError] = useState('');
 
@@ -91,41 +88,9 @@ export function BouquetSection() {
     try {
       await attempt;
       setAudioError('');
-      setIsPlaying(true);
     } catch {
-      setIsPlaying(false);
       setAudioError('Разрешите воспроизведение звука в браузере');
     }
-  };
-
-  const toggleAudio = async (e) => {
-    e.stopPropagation();
-    const audio = audioRef.current;
-    if (!audio) return;
-    if (isPlaying) {
-      audio.pause();
-      setIsPlaying(false);
-    } else {
-      try {
-        setAudioError('');
-        await audio.play();
-        setIsPlaying(true);
-      } catch {
-        setIsPlaying(false);
-        setAudioError('Не удалось запустить аудио');
-      }
-    }
-  };
-
-  const handleReplay = () => {
-    replayRef.current?.();
-  };
-
-  const handleZoom = () => {
-    const next = !zoomed;
-    setZoomed(next);
-    zoomRef.current = next ? 2 : 1;
-    resizeRef.current?.();
   };
 
   const changeScale = (delta) => {
@@ -180,7 +145,7 @@ export function BouquetSection() {
       const rect = host.getBoundingClientRect();
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       const fit = Math.max(rect.width, rect.height * ASPECT);
-      W = fit * scaleRef.current * zoomRef.current;
+      W = fit * scaleRef.current;
       H = W / ASPECT;
       cw = W / COLS;
       lh = cw * 2;
@@ -450,15 +415,6 @@ export function BouquetSection() {
 
       {started && (
         <div className="bouquet-controls">
-          <button type="button" className="bouquet-btn" onClick={handleReplay} title="Повторить анимацию">
-            ↻ Replay
-          </button>
-          <button type="button" className="bouquet-btn" onClick={toggleAudio} title="Звук">
-            {isPlaying ? '🔊 Звук вкл' : '🔇 Включить звук'}
-          </button>
-          <button type="button" className={`bouquet-btn ${zoomed ? 'is-active' : ''}`} onClick={handleZoom} title="Увеличить текст букета">
-            {zoomed ? '− Свернуть' : '⛶ Приблизить'}
-          </button>
           <button type="button" className="bouquet-btn" onClick={() => changeScale(-0.05)} title="Уменьшить размер букета">
             − Размер
           </button>

@@ -995,8 +995,8 @@ iframe[title="Powered by Netlify"]{
 }
 .bouquet-controls{
   position:absolute;
-  top:14px;
-  right:14px;
+  top:8px;
+  right:10px;
   z-index:10;
   display:flex;
   align-items:center;
@@ -1082,7 +1082,7 @@ iframe[title="Powered by Netlify"]{
 }
 @media (max-width: 640px){
   .bouquet-section{ height:100dvh; min-height:100dvh; }
-  .bouquet-controls{ top:10px; right:10px; gap:6px; }
+  .bouquet-controls{ top:6px; right:8px; gap:6px; }
   .bouquet-btn{ padding:8px 11px; font-size:11px; }
   .bouquet-phrase{ font-size: clamp(18px, 6vw, 28px); }
   .bouquet-audio-error{ top:52px; right:10px; }
