@@ -63,7 +63,6 @@ export function BouquetSection() {
   const [scale, setScale] = useState(0.9025);
   const [phraseIndex, setPhraseIndex] = useState(0);
   const [phraseVisible, setPhraseVisible] = useState(true);
-  const [audioError, setAudioError] = useState('');
   const [renderError, setRenderError] = useState('');
 
   useEffect(() => {
@@ -87,9 +86,8 @@ export function BouquetSection() {
     const attempt = audio.play();
     try {
       await attempt;
-      setAudioError('');
     } catch {
-      setAudioError('Разрешите воспроизведение звука в браузере');
+      // Safari may block playback; the bouquet still opens.
     }
   };
 
@@ -397,7 +395,6 @@ export function BouquetSection() {
         loop
         playsInline
         preload="auto"
-        onError={() => setAudioError('Аудиофайл не найден')}
       />
 
       <div className="bouquet-stage">
@@ -425,8 +422,8 @@ export function BouquetSection() {
         </div>
       )}
 
-      {started && (audioError || renderError) && (
-        <div className="bouquet-audio-error">{audioError || renderError}</div>
+      {started && renderError && (
+        <div className="bouquet-audio-error">{renderError}</div>
       )}
 
       {started && (
